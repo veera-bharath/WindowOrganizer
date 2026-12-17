@@ -1,0 +1,28 @@
+{
+  "Profiles": [
+    {
+      "Name": "Dev",
+      "ThreeSplitSide": "Right",
+      "Windows": [
+        { "ProcessName": "chrome", "Left": 0.0, "Top": 0.0, "Width": 0.5, "Height": 1.0 },
+        { "ProcessName": "WindowsTerminal", "Left": 0.5, "Top": 0.0, "Width": 0.5, "Height": 0.5 },
+        { "ProcessName": "explorer", "Left": 0.5, "Top": 0.5, "Width": 0.5, "Height": 0.5 }
+      ]
+    },
+    {
+      "Name": "Dual",
+      "ThreeSplitSide": "Right",
+      "Windows": [
+        { "ProcessName": "Code", "Left": 0.0, "Top": 0.0, "Width": 0.5, "Height": 1.0 },
+        { "ProcessName": "chrome", "Left": 0.5, "Top": 0.0, "Width": 0.5, "Height": 1.0 }
+      ]
+    },
+    {
+      "Name": "Focus",
+      "ThreeSplitSide": "Right",
+      "Windows": [
+        { "ProcessName": "Code", "Left": 0.15, "Top": 0.05, "Width": 0.7, "Height": 0.9 }
+      ]
+    }
+  ]
+}

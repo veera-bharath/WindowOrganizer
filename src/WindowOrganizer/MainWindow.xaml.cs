@@ -1,0 +1,1293 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Windows.Automation;
+using Microsoft.Win32;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Interop;
+using Screen = System.Windows.Forms.Screen;
+using Brush = System.Windows.Media.Brush;
+using Color = System.Windows.Media.Color;
+using ColorConverter = System.Windows.Media.ColorConverter;
+using Panel = System.Windows.Controls.Panel;
+using Cursors = System.Windows.Input.Cursors;
+using ComboBox = System.Windows.Controls.ComboBox;
+
+namespace WindowOrganizer;
+
+public partial class MainWindow : Window
+{
+    private const uint DwmaBorderColor = 34;
+    private const uint DwmaCaptionColor = 35;
+    private const uint DwmaTextColor = 36;
+    private const uint DwmaUseImmersiveDarkMode = 20;
+    private const uint DwmaUseImmersiveDarkModeLegacy = 19;
+
+    private readonly ObservableCollection<LayoutProfile> _profiles = [];
+    private readonly List<AppChoice> _installedApps = [];
+    private readonly string _profilePath = AppDataPaths.ProfilesPath;
+    private readonly string _settingsPath = AppDataPaths.SettingsPath;
+    private LayoutProfile? _currentProfile;
+    private WindowSlot? _selectedSlot;
+    private bool _updatingControls;
+    private bool _loadingApps;
+    private string _appearanceMode = "System";
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        SourceInitialized += (_, _) => ApplyWindowChromeTheme(IsLightTheme());
+        ProfileList.ItemsSource = _profiles;
+        LoadAppearanceSettings();
+        LoadProfiles();
+        LoadDisplays();
+        ProfileList.SelectedIndex = _profiles.Count > 0 ? 0 : -1;
+        Loaded += async (_, _) => await RefreshInstalledAppsAsync();
+    }
+
+    private void LoadAppearanceSettings()
+    {
+        try
+        {
+            if (File.Exists(_settingsPath))
+            {
+                var settings = JsonSerializer.Deserialize<AppearanceSettings>(File.ReadAllText(_settingsPath));
+                if (settings?.Theme is "System" or "Light" or "Dark")
+                    _appearanceMode = settings.Theme;
+            }
+        }
+        catch (Exception exception) when (exception is IOException or JsonException)
+        {
+            SetStatus($"Could not load appearance settings: {exception.Message}");
+        }
+
+        _updatingControls = true;
+        AppearancePicker.SelectedIndex = _appearanceMode switch
+        {
+            "Light" => 1,
+            "Dark" => 2,
+            _ => 0
+        };
+        _updatingControls = false;
+        ApplyTheme();
+
+        SystemEvents.UserPreferenceChanged += SystemEvents_UserPreferenceChanged;
+        Closed += (_, _) => SystemEvents.UserPreferenceChanged -= SystemEvents_UserPreferenceChanged;
+    }
+
+    private void AppearancePicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updatingControls || AppearancePicker.SelectedItem is not ComboBoxItem item ||
+            item.Tag is not string mode)
+            return;
+
+        _appearanceMode = mode;
+        ApplyTheme();
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_settingsPath)!);
+            File.WriteAllText(_settingsPath, JsonSerializer.Serialize(new AppearanceSettings { Theme = mode }));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            SetStatus($"Could not save appearance setting: {exception.Message}");
+        }
+    }
+
+    private void SystemEvents_UserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+    {
+        if (_appearanceMode == "System")
+            Dispatcher.BeginInvoke(new Action(ApplyTheme));
+    }
+
+    private void ApplyTheme()
+    {
+        var isLight = IsLightTheme();
+        var palette = isLight
+            ? new Dictionary<string, string>
+            {
+                ["AppBackgroundBrush"] = "#F5F5F5",
+                ["SurfaceBrush"] = "#FFFFFF",
+                ["InputBrush"] = "#FFFFFF",
+                ["PrimaryTextBrush"] = "#242424",
+                ["SecondaryTextBrush"] = "#616161",
+                ["BorderBrush"] = "#D6D6D6",
+                ["SidebarBrush"] = "#F0F0F0",
+                ["SidebarTextBrush"] = "#242424",
+                ["SidebarMutedBrush"] = "#616161",
+                ["SidebarItemBrush"] = "#E5E5E5",
+                ["SidebarHoverBrush"] = "#EAEAEA",
+                ["AccentBrush"] = "#0067C0",
+                ["AccentTextBrush"] = "#FFFFFF",
+                ["PreviewSurfaceBrush"] = "#EEEEEE",
+                ["PreviewScreenBrush"] = "#E5E5E5",
+                ["WindowSlotBrush"] = "#FAFAFA",
+                ["SlotTitleBrush"] = "#242424",
+                ["SlotMetaBrush"] = "#616161",
+                ["StatusBrush"] = "#616161"
+            }
+            : new Dictionary<string, string>
+            {
+                ["AppBackgroundBrush"] = "#202020",
+                ["SurfaceBrush"] = "#202020",
+                ["InputBrush"] = "#2B2B2B",
+                ["PrimaryTextBrush"] = "#FFFFFF",
+                ["SecondaryTextBrush"] = "#B3B3B3",
+                ["BorderBrush"] = "#3D3D3D",
+                ["SidebarBrush"] = "#1C1C1C",
+                ["SidebarTextBrush"] = "#FFFFFF",
+                ["SidebarMutedBrush"] = "#B3B3B3",
+                ["SidebarItemBrush"] = "#333333",
+                ["SidebarHoverBrush"] = "#2A2A2A",
+                ["AccentBrush"] = "#60CDFF",
+                ["AccentTextBrush"] = "#003E5C",
+                ["PreviewSurfaceBrush"] = "#242424",
+                ["PreviewScreenBrush"] = "#141414",
+                ["WindowSlotBrush"] = "#282828",
+                ["SlotTitleBrush"] = "#FFFFFF",
+                ["SlotMetaBrush"] = "#C5C5C5",
+                ["StatusBrush"] = "#B3B3B3"
+            };
+
+        foreach (var (key, value) in palette)
+            Resources[key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(value));
+
+        ApplyWindowChromeTheme(isLight);
+        DrawLayout();
+    }
+
+    private bool IsLightTheme()
+    {
+        return _appearanceMode == "Light" ||
+               (_appearanceMode == "System" && IsSystemLightTheme());
+    }
+
+    private void ApplyWindowChromeTheme(bool isLight)
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle == IntPtr.Zero)
+            return;
+
+        var captionColor = ToColorRef(((SolidColorBrush)Resources["AppBackgroundBrush"]).Color);
+        var textColor = ToColorRef(((SolidColorBrush)Resources["PrimaryTextBrush"]).Color);
+        var borderColor = ToColorRef(((SolidColorBrush)Resources["BorderBrush"]).Color);
+        var captionResult = DwmSetWindowAttribute(handle, DwmaCaptionColor, ref captionColor, sizeof(uint));
+        var textResult = DwmSetWindowAttribute(handle, DwmaTextColor, ref textColor, sizeof(uint));
+        var borderResult = DwmSetWindowAttribute(handle, DwmaBorderColor, ref borderColor, sizeof(uint));
+        if (captionResult == 0 && textResult == 0 && borderResult == 0)
+            return;
+
+        var useDarkMode = isLight ? 0u : 1u;
+        if (DwmSetWindowAttribute(handle, DwmaUseImmersiveDarkMode, ref useDarkMode, sizeof(uint)) != 0)
+            DwmSetWindowAttribute(handle, DwmaUseImmersiveDarkModeLegacy, ref useDarkMode, sizeof(uint));
+    }
+
+    private static uint ToColorRef(Color color)
+    {
+        return (uint)(color.R | color.G << 8 | color.B << 16);
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr window, uint attribute, ref uint value, uint valueSize);
+
+    private static bool IsSystemLightTheme()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(
+            @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+        return key?.GetValue("AppsUseLightTheme") is not int lightTheme || lightTheme != 0;
+    }
+
+    private void LoadProfiles()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_profilePath)!);
+        if (!File.Exists(_profilePath))
+        {
+            var seedPath = Path.Combine(AppContext.BaseDirectory, "default-profiles.json");
+            if (File.Exists(seedPath))
+                File.Copy(seedPath, _profilePath);
+        }
+
+        if (File.Exists(_profilePath))
+        {
+            try
+            {
+                var store = JsonSerializer.Deserialize<ProfileStore>(File.ReadAllText(_profilePath));
+                if (store?.Profiles is { Count: > 0 })
+                {
+                    foreach (var profile in store.Profiles)
+                    {
+                        if (profile.Windows.Count == 5 && profile.Windows.All(window => !window.IsFloating))
+                            profile.Windows[^1].IsFloating = true;
+                        _profiles.Add(profile);
+                    }
+                }
+            }
+            catch (JsonException ex)
+            {
+                SetStatus($"Could not read profiles.json: {ex.Message}");
+            }
+        }
+
+        if (_profiles.Count == 0)
+            _profiles.Add(new LayoutProfile { Name = "My workspace" });
+    }
+
+    private void LoadDisplays()
+    {
+        var displays = Screen.AllScreens.Select(screen => new DisplayChoice(
+            screen.DeviceName,
+            $"{(screen.Primary ? "Primary" : "Display")} - {screen.Bounds.Width} x {screen.Bounds.Height}",
+            screen.WorkingArea.Width,
+            screen.WorkingArea.Height)).ToList();
+
+        DisplayPicker.ItemsSource = displays;
+        var preferred = _currentProfile?.DisplayDeviceName;
+        DisplayPicker.SelectedItem = displays.FirstOrDefault(display => display.DeviceName == preferred)
+                                     ?? displays.FirstOrDefault(display => Screen.PrimaryScreen?.DeviceName == display.DeviceName)
+                                     ?? displays.FirstOrDefault();
+        DrawLayout();
+    }
+
+    private async void RefreshAppsButton_Click(object sender, RoutedEventArgs e)
+    {
+        await RefreshInstalledAppsAsync();
+    }
+
+    private async Task RefreshInstalledAppsAsync()
+    {
+        if (_loadingApps)
+            return;
+
+        _loadingApps = true;
+        RefreshAppsButton.IsEnabled = false;
+        SetStatus("Loading installed apps...");
+        try
+        {
+            var apps = await RunOnStaThreadAsync(AppCatalog.GetInstalledApps);
+            _installedApps.Clear();
+            _installedApps.AddRange(apps);
+            SetStatus($"Found {_installedApps.Count} installed apps.");
+        }
+        catch (Exception exception) when (exception is COMException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            SetStatus($"Could not load installed apps: {exception.Message}");
+        }
+        finally
+        {
+            _loadingApps = false;
+            RefreshAppsButton.IsEnabled = true;
+            DrawLayout();
+        }
+    }
+
+    private static Task<T> RunOnStaThreadAsync<T>(Func<T> action)
+    {
+        var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                completion.SetResult(action());
+            }
+            catch (Exception exception)
+            {
+                completion.SetException(exception);
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "Installed app discovery"
+        };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return completion.Task;
+    }
+
+    private void ProfileList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ProfileList.SelectedItem is not LayoutProfile profile)
+            return;
+
+        _currentProfile = profile;
+        NormalizeTiledLayout(profile);
+        _selectedSlot = null;
+        _updatingControls = true;
+        ProfileNameBox.Text = profile.Name;
+        ThreeSplitPicker.SelectedIndex = profile.ThreeSplitSide switch
+        {
+            "Left" => 1,
+            "Bottom" => 2,
+            "Top" => 3,
+            _ => 0
+        };
+        DisplayPicker.SelectedValue = profile.DisplayDeviceName;
+        _updatingControls = false;
+        LoadDisplays();
+        DrawLayout();
+    }
+
+    private void AddWindowButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentProfile is null)
+            return;
+        var tiledCount = _currentProfile.Windows.Count(window => !window.IsFloating);
+        if (tiledCount >= 4 || _currentProfile.Windows.Count >= 5)
+        {
+            SetStatus("A profile supports up to four tiled windows and one floating window.");
+            return;
+        }
+
+        var slot = new WindowSlot();
+        _currentProfile.Windows.Add(slot);
+        InitializeTiledLayout(_currentProfile);
+        _selectedSlot = slot;
+        DrawLayout();
+        SetStatus($"Tiled window {tiledCount + 1} added. Choose its app from the window's dropdown.");
+    }
+
+    private void AddFloatingButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentProfile is null)
+            return;
+        if (_currentProfile.Windows.Any(window => window.IsFloating))
+        {
+            SetStatus("This profile already has a floating window.");
+            return;
+        }
+        if (_currentProfile.Windows.Count >= 5)
+        {
+            SetStatus("A profile supports up to four tiled windows and one floating window.");
+            return;
+        }
+
+        var slot = new WindowSlot
+        {
+            IsFloating = true,
+            Left = 0.3,
+            Top = 0.26,
+            Width = 0.4,
+            Height = 0.48
+        };
+        _currentProfile.Windows.Add(slot);
+        _selectedSlot = slot;
+        DrawLayout();
+        SetStatus("Floating window added. Use its Move and resize handles.");
+    }
+
+    private void RemoveWindowButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentProfile is null || _selectedSlot is null)
+        {
+            SetStatus("Select a window in the preview first.");
+            return;
+        }
+
+        var removedFloating = _selectedSlot.IsFloating;
+        _currentProfile.Windows.Remove(_selectedSlot);
+        _selectedSlot = null;
+        var remainingTiles = _currentProfile.Windows.Where(window => !window.IsFloating).ToList();
+        if (!removedFloating && remainingTiles.Count > 0)
+            InitializeTiledLayout(_currentProfile);
+        DrawLayout();
+        SetStatus("Window removed. Save the profile to keep this change.");
+    }
+
+    private void NewProfileButton_Click(object sender, RoutedEventArgs e)
+    {
+        var profile = new LayoutProfile { Name = GetUniqueName("New profile") };
+        _profiles.Add(profile);
+        ProfileList.SelectedItem = profile;
+        ProfileNameBox.Focus();
+        ProfileNameBox.SelectAll();
+        SetStatus("New profile created. Name it, add windows, and save.");
+    }
+
+    private void DuplicateProfileButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentProfile is null)
+            return;
+
+        var copy = new LayoutProfile
+        {
+            Name = GetUniqueName($"{_currentProfile.Name} Copy"),
+            ThreeSplitSide = _currentProfile.ThreeSplitSide,
+            DisplayDeviceName = _currentProfile.DisplayDeviceName,
+            Windows = new ObservableCollection<WindowSlot>(
+                _currentProfile.Windows.Select(slot => slot.Copy()))
+        };
+        _profiles.Add(copy);
+        ProfileList.SelectedItem = copy;
+        SetStatus("Profile duplicated. Save to persist the copy.");
+    }
+
+    private void DeleteProfileButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentProfile is null)
+            return;
+        if (_profiles.Count == 1)
+        {
+            SetStatus("At least one profile must remain.");
+            return;
+        }
+
+        var answer = System.Windows.MessageBox.Show(
+            $"Delete profile '{_currentProfile.Name}'?",
+            "Delete profile",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (answer != MessageBoxResult.Yes)
+            return;
+
+        var index = ProfileList.SelectedIndex;
+        _profiles.Remove(_currentProfile);
+        ProfileList.SelectedIndex = Math.Min(index, _profiles.Count - 1);
+        SaveProfiles();
+        SetStatus("Profile deleted.");
+    }
+
+    private void SaveButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TrySaveCurrentProfile())
+            return;
+        SaveProfiles();
+        SetStatus($"Saved '{_currentProfile!.Name}'.");
+    }
+
+    private void ApplyButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TrySaveCurrentProfile())
+            return;
+        SaveProfiles();
+        var display = DisplayPicker.SelectedItem as DisplayChoice;
+        if (display is null)
+        {
+            SetStatus("No display is available.");
+            return;
+        }
+        if (_currentProfile!.Windows.Count == 0)
+        {
+            SetStatus("Add at least one window before applying this profile.");
+            return;
+        }
+
+        var screen = Screen.AllScreens.FirstOrDefault(item => item.DeviceName == display.DeviceName);
+        if (screen is null)
+        {
+            SetStatus("The selected display is no longer available.");
+            return;
+        }
+
+        var workArea = screen.WorkingArea;
+        var usedWindows = new HashSet<IntPtr>();
+        var runningWindows = WindowPositioner.GetOpenWindows();
+        var results = new List<PlacementResult>();
+        var windows = _currentProfile!.Windows.Where(window => !window.IsFloating)
+            .Concat(_currentProfile.Windows.Where(window => window.IsFloating))
+            .ToList();
+        foreach (var slot in windows)
+        {
+            var bounds = GetSlotBounds(_currentProfile, slot);
+            var rect = new System.Drawing.Rectangle(
+                workArea.Left + (int)Math.Round(workArea.Width * bounds.Left),
+                workArea.Top + (int)Math.Round(workArea.Height * bounds.Top),
+                (int)Math.Round(workArea.Width * bounds.Width),
+                (int)Math.Round(workArea.Height * bounds.Height));
+            var result = WindowPositioner.Position(slot, rect, usedWindows, runningWindows);
+            results.Add(result);
+        }
+
+        var failures = results.Where(result => !result.Success && !result.Skipped).ToList();
+        var skipped = results.Count(result => result.Skipped);
+        var placed = results.Count(result => result.Success && !result.Skipped);
+        if (failures.Count > 0)
+            SetStatus($"Applied {placed}; skipped {skipped}; {string.Join("  •  ", failures.Select(result => result.Message))}");
+        else if (placed == 0)
+            SetStatus($"No apps in '{_currentProfile.Name}' are currently running. Nothing was moved.");
+        else
+            SetStatus($"Applied '{_currentProfile.Name}' to {placed} window(s); skipped {skipped} without an available open window.");
+    }
+
+    private void ThreeSplitPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updatingControls || _currentProfile is null ||
+            ThreeSplitPicker.SelectedItem is not ComboBoxItem item ||
+            item.Tag is not string side)
+            return;
+
+        _currentProfile.ThreeSplitSide = side;
+        InitializeTiledLayout(_currentProfile);
+        DrawLayout();
+        SetStatus("Three-window arrangement updated. Save the profile to keep the change.");
+    }
+
+    private void DisplayPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updatingControls || _currentProfile is null || DisplayPicker.SelectedItem is not DisplayChoice display)
+            return;
+
+        _currentProfile.DisplayDeviceName = display.DeviceName;
+        DrawLayout();
+    }
+
+    private void SaveProfiles()
+    {
+        var store = new ProfileStore { Profiles = _profiles.ToList() };
+        var json = JsonSerializer.Serialize(store, new JsonSerializerOptions { WriteIndented = true });
+        Directory.CreateDirectory(Path.GetDirectoryName(_profilePath)!);
+        File.WriteAllText(_profilePath, json);
+    }
+
+    private bool TrySaveCurrentProfile()
+    {
+        if (_currentProfile is null)
+        {
+            SetStatus("Select a profile first.");
+            return false;
+        }
+
+        var name = ProfileNameBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            SetStatus("Profile name cannot be empty.");
+            return false;
+        }
+        if (_profiles.Any(profile => !ReferenceEquals(profile, _currentProfile) &&
+                                     string.Equals(profile.Name, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            SetStatus("A profile with that name already exists.");
+            return false;
+        }
+
+        _currentProfile.Name = name;
+        ProfileList.Items.Refresh();
+        if (DisplayPicker.SelectedItem is DisplayChoice display)
+            _currentProfile.DisplayDeviceName = display.DeviceName;
+        if (ThreeSplitPicker.SelectedItem is ComboBoxItem sideItem && sideItem.Tag is string side)
+            _currentProfile.ThreeSplitSide = side;
+        return true;
+    }
+
+    private string GetUniqueName(string baseName)
+    {
+        var name = baseName;
+        var suffix = 2;
+        while (_profiles.Any(profile => string.Equals(profile.Name, name, StringComparison.OrdinalIgnoreCase)))
+            name = $"{baseName} {suffix++}";
+        return name;
+    }
+
+    private void DrawLayout()
+    {
+        if (ScreenCanvas is null)
+            return;
+        ScreenCanvas.Children.Clear();
+        if (_currentProfile is null)
+            return;
+
+        var display = DisplayPicker.SelectedItem as DisplayChoice;
+        var screenWidth = Math.Max(1, display?.Width ?? 16);
+        var screenHeight = Math.Max(1, display?.Height ?? 9);
+        const double canvasWidth = 800;
+        var canvasHeight = canvasWidth * screenHeight / screenWidth;
+        ScreenCanvas.Width = canvasWidth;
+        ScreenCanvas.Height = canvasHeight;
+        ScreenSizeText.Text = $"Work area: {screenWidth} x {screenHeight}";
+
+        var tileIndex = 0;
+        var tileCards = new Dictionary<WindowSlot, Border>();
+        foreach (var slot in _currentProfile.Windows)
+        {
+            var isFloating = slot.IsFloating;
+            var index = isFloating ? 4 : tileIndex++;
+            var bounds = GetSlotBounds(_currentProfile, slot);
+
+            var card = CreateSlotCard(slot, index, isFloating, bounds);
+            card.Width = Math.Max(1, canvasWidth * bounds.Width);
+            card.Height = Math.Max(1, canvasHeight * bounds.Height);
+            Canvas.SetLeft(card, Math.Clamp(canvasWidth * bounds.Left, 0, canvasWidth - card.Width));
+            Canvas.SetTop(card, Math.Clamp(canvasHeight * bounds.Top, 0, canvasHeight - card.Height));
+            Panel.SetZIndex(card, isFloating ? 10 : index);
+            ScreenCanvas.Children.Add(card);
+            if (!isFloating)
+                tileCards.Add(slot, card);
+        }
+
+        AddTileDividers(tileCards);
+
+        if (_currentProfile.Windows.Count == 0)
+        {
+            var hint = new TextBlock
+            {
+                Text = "Add a tiled window to start",
+                Foreground = (Brush)Resources["SecondaryTextBrush"],
+                FontSize = 18,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                IsHitTestVisible = false
+            };
+            ScreenCanvas.Children.Add(hint);
+        }
+
+        var tiledCount = _currentProfile.Windows.Count(window => !window.IsFloating);
+        ThreeLayoutPanel.Visibility = tiledCount == 3
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        RemoveWindowButton.IsEnabled = _selectedSlot is not null &&
+                                       _currentProfile.Windows.Contains(_selectedSlot);
+        AddWindowButton.IsEnabled = tiledCount < 4 && _currentProfile.Windows.Count < 5;
+        AddFloatingButton.IsEnabled = !_currentProfile.Windows.Any(window => window.IsFloating) &&
+                                      _currentProfile.Windows.Count < 5;
+        UpdateSelectionPanel();
+    }
+
+    private void AddTileDividers(IReadOnlyDictionary<WindowSlot, Border> tileCards)
+    {
+        var slots = tileCards.Keys.ToList();
+        var verticalEdges = new List<TileEdge>();
+        var horizontalEdges = new List<TileEdge>();
+        const double edgeTolerance = 0.00001;
+
+        for (var firstIndex = 0; firstIndex < slots.Count; firstIndex++)
+        {
+            var first = slots[firstIndex];
+            var firstRight = first.Left + first.Width;
+            var firstBottom = first.Top + first.Height;
+            for (var secondIndex = firstIndex + 1; secondIndex < slots.Count; secondIndex++)
+            {
+                var second = slots[secondIndex];
+                var secondRight = second.Left + second.Width;
+                var secondBottom = second.Top + second.Height;
+                var overlapTop = Math.Max(first.Top, second.Top);
+                var overlapBottom = Math.Min(firstBottom, secondBottom);
+                if (overlapBottom - overlapTop > edgeTolerance)
+                {
+                    if (Math.Abs(firstRight - second.Left) <= edgeTolerance)
+                        verticalEdges.Add(new TileEdge(first, second, firstRight, overlapTop, overlapBottom));
+                    else if (Math.Abs(secondRight - first.Left) <= edgeTolerance)
+                        verticalEdges.Add(new TileEdge(second, first, secondRight, overlapTop, overlapBottom));
+                }
+
+                var overlapLeft = Math.Max(first.Left, second.Left);
+                var overlapRight = Math.Min(firstRight, secondRight);
+                if (overlapRight - overlapLeft > edgeTolerance)
+                {
+                    if (Math.Abs(firstBottom - second.Top) <= edgeTolerance)
+                        horizontalEdges.Add(new TileEdge(first, second, firstBottom, overlapLeft, overlapRight));
+                    else if (Math.Abs(secondBottom - first.Top) <= edgeTolerance)
+                        horizontalEdges.Add(new TileEdge(second, first, secondBottom, overlapLeft, overlapRight));
+                }
+            }
+        }
+
+        foreach (var group in GroupTouchingEdges(verticalEdges))
+            AddVerticalDivider(group);
+        foreach (var group in GroupTouchingEdges(horizontalEdges))
+            AddHorizontalDivider(group);
+    }
+
+    private static IEnumerable<List<TileEdge>> GroupTouchingEdges(IEnumerable<TileEdge> edges)
+    {
+        foreach (var coordinateGroup in edges.GroupBy(edge => Math.Round(edge.Coordinate, 6)))
+        {
+            List<TileEdge>? current = null;
+            var currentEnd = 0d;
+            foreach (var edge in coordinateGroup.OrderBy(edge => edge.Start))
+            {
+                if (current is null || edge.Start > currentEnd + 0.00001)
+                {
+                    if (current is not null)
+                        yield return current;
+                    current = [];
+                    currentEnd = edge.End;
+                }
+                else
+                {
+                    currentEnd = Math.Max(currentEnd, edge.End);
+                }
+
+                current.Add(edge);
+            }
+
+            if (current is not null)
+                yield return current;
+        }
+    }
+
+    private void AddVerticalDivider(IReadOnlyList<TileEdge> edges)
+    {
+        var coordinate = edges[0].Coordinate;
+        var start = edges.Min(edge => edge.Start);
+        var end = edges.Max(edge => edge.End);
+        var before = edges.Select(edge => edge.Before).Distinct().ToList();
+        var after = edges.Select(edge => edge.After).Distinct().ToList();
+        var divider = new Thumb
+        {
+            Width = 14,
+            Height = Math.Max(1, ScreenCanvas.Height * (end - start)),
+            Tag = "Vertical",
+            Cursor = Cursors.SizeWE,
+            ToolTip = "Drag to resize adjacent windows",
+            Style = (Style)Resources["TileDividerStyle"]
+        };
+        AutomationProperties.SetName(divider, "Resize vertical window split");
+        Canvas.SetLeft(divider, ScreenCanvas.Width * coordinate - divider.Width / 2);
+        Canvas.SetTop(divider, ScreenCanvas.Height * start);
+        Panel.SetZIndex(divider, 21);
+        var dragStart = new System.Windows.Point();
+        var initialBeforeWidths = before.ToDictionary(slot => slot, slot => slot.Width);
+        var initialAfter = after.ToDictionary(slot => slot, slot => (slot.Left, slot.Width));
+        divider.DragStarted += (_, _) => dragStart = Mouse.GetPosition(ScreenCanvas);
+        divider.DragDelta += (_, _) =>
+        {
+            var minimumChange = before.Max(slot => 0.16 - initialBeforeWidths[slot]);
+            var maximumChange = after.Min(slot => initialAfter[slot].Width - 0.16);
+            if (minimumChange > maximumChange)
+                return;
+            var pointer = Mouse.GetPosition(ScreenCanvas);
+            var requestedChange = (pointer.X - dragStart.X) / ScreenCanvas.Width;
+            var change = Math.Clamp(requestedChange, minimumChange, maximumChange);
+            foreach (var slot in before)
+                slot.Width = initialBeforeWidths[slot] + change;
+            foreach (var slot in after)
+            {
+                slot.Left = initialAfter[slot].Left + change;
+                slot.Width = initialAfter[slot].Width - change;
+            }
+            Canvas.SetLeft(divider, ScreenCanvas.Width * (coordinate + change) - divider.Width / 2);
+            UpdateTileCardPositions();
+        };
+        divider.DragCompleted += (_, _) => DrawLayout();
+        ScreenCanvas.Children.Add(divider);
+    }
+
+    private void AddHorizontalDivider(IReadOnlyList<TileEdge> edges)
+    {
+        var coordinate = edges[0].Coordinate;
+        var start = edges.Min(edge => edge.Start);
+        var end = edges.Max(edge => edge.End);
+        var above = edges.Select(edge => edge.Before).Distinct().ToList();
+        var below = edges.Select(edge => edge.After).Distinct().ToList();
+        var divider = new Thumb
+        {
+            Width = Math.Max(1, ScreenCanvas.Width * (end - start)),
+            Height = 14,
+            Tag = "Horizontal",
+            Cursor = Cursors.SizeNS,
+            ToolTip = "Drag to resize adjacent windows",
+            Style = (Style)Resources["TileDividerStyle"]
+        };
+        AutomationProperties.SetName(divider, "Resize horizontal window split");
+        Canvas.SetLeft(divider, ScreenCanvas.Width * start);
+        Canvas.SetTop(divider, ScreenCanvas.Height * coordinate - divider.Height / 2);
+        Panel.SetZIndex(divider, 20);
+        var dragStart = new System.Windows.Point();
+        var initialAboveHeights = above.ToDictionary(slot => slot, slot => slot.Height);
+        var initialBelow = below.ToDictionary(slot => slot, slot => (slot.Top, slot.Height));
+        divider.DragStarted += (_, _) => dragStart = Mouse.GetPosition(ScreenCanvas);
+        divider.DragDelta += (_, _) =>
+        {
+            var minimumChange = above.Max(slot => 0.16 - initialAboveHeights[slot]);
+            var maximumChange = below.Min(slot => initialBelow[slot].Height - 0.16);
+            if (minimumChange > maximumChange)
+                return;
+            var pointer = Mouse.GetPosition(ScreenCanvas);
+            var requestedChange = (pointer.Y - dragStart.Y) / ScreenCanvas.Height;
+            var change = Math.Clamp(requestedChange, minimumChange, maximumChange);
+            foreach (var slot in above)
+                slot.Height = initialAboveHeights[slot] + change;
+            foreach (var slot in below)
+            {
+                slot.Top = initialBelow[slot].Top + change;
+                slot.Height = initialBelow[slot].Height - change;
+            }
+            Canvas.SetTop(divider, ScreenCanvas.Height * (coordinate + change) - divider.Height / 2);
+            UpdateTileCardPositions();
+        };
+        divider.DragCompleted += (_, _) => DrawLayout();
+        ScreenCanvas.Children.Add(divider);
+    }
+
+    private void UpdateTileCardPositions()
+    {
+        if (_currentProfile is null)
+            return;
+
+        foreach (var card in ScreenCanvas.Children.OfType<Border>())
+        {
+            if (card.Tag is not WindowSlot slot)
+                continue;
+            var bounds = GetSlotBounds(_currentProfile, slot);
+            card.Width = Math.Max(1, ScreenCanvas.Width * bounds.Width);
+            card.Height = Math.Max(1, ScreenCanvas.Height * bounds.Height);
+            Canvas.SetLeft(card, Math.Clamp(ScreenCanvas.Width * bounds.Left, 0, ScreenCanvas.Width - card.Width));
+            Canvas.SetTop(card, Math.Clamp(ScreenCanvas.Height * bounds.Top, 0, ScreenCanvas.Height - card.Height));
+            foreach (var text in FindTextBlocks(card).Where(text => Equals(text.Tag, "Bounds")))
+                text.Text = FormatBounds(bounds);
+        }
+
+        UpdateSelectionPanel(refreshAppPicker: false);
+    }
+
+    private static IEnumerable<TextBlock> FindTextBlocks(DependencyObject parent)
+    {
+        if (parent is TextBlock textBlock)
+            yield return textBlock;
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
+        {
+            foreach (var descendant in FindTextBlocks(VisualTreeHelper.GetChild(parent, index)))
+                yield return descendant;
+        }
+    }
+
+    private Border CreateSlotCard(WindowSlot slot, int index, bool isFloating, NormalizedRect bounds)
+    {
+        var selected = ReferenceEquals(slot, _selectedSlot);
+        var border = new Border
+        {
+            Background = (Brush)Resources["WindowSlotBrush"],
+            BorderBrush = (Brush)Resources[selected ? "AccentBrush" : "BorderBrush"],
+            BorderThickness = new Thickness(selected ? 2 : 1),
+            CornerRadius = new CornerRadius(0),
+            Padding = new Thickness(10),
+            Margin = new Thickness(0),
+            Tag = slot
+        };
+        border.MouseLeftButtonDown += (_, e) =>
+        {
+            SelectSlot(slot, border);
+        };
+
+        var grid = new Grid();
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var header = new Grid();
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var title = new TextBlock
+        {
+            Text = isFloating ? "Floating" : $"Window {index + 1}",
+            FontSize = 14,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = (Brush)Resources["SlotTitleBrush"],
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        header.Children.Add(title);
+        if (isFloating)
+        {
+            var move = new Thumb
+            {
+                Tag = "Move",
+                Width = 62,
+                Height = 26,
+                Cursor = Cursors.SizeAll,
+                ToolTip = "Drag to move this floating window",
+                Style = (Style)Resources["MoveThumbStyle"]
+            };
+            AutomationProperties.SetName(move, "Move floating window");
+            Grid.SetColumn(move, 1);
+            header.Children.Add(move);
+            var moveStart = new System.Windows.Point();
+            var initialLeft = slot.Left;
+            var initialTop = slot.Top;
+            move.DragStarted += (_, _) =>
+            {
+                SelectSlot(slot, border);
+                moveStart = Mouse.GetPosition(ScreenCanvas);
+                initialLeft = slot.Left;
+                initialTop = slot.Top;
+            };
+            move.DragDelta += (_, _) =>
+            {
+                var pointer = Mouse.GetPosition(ScreenCanvas);
+                slot.Left = Math.Clamp(initialLeft + (pointer.X - moveStart.X) / ScreenCanvas.Width,
+                    0, 1 - slot.Width);
+                slot.Top = Math.Clamp(initialTop + (pointer.Y - moveStart.Y) / ScreenCanvas.Height,
+                    0, 1 - slot.Height);
+                UpdateTileCardPositions();
+            };
+
+            var resize = new Thumb
+            {
+                Tag = "Resize",
+                Cursor = Cursors.SizeNWSE,
+                ToolTip = "Drag to resize this floating window",
+                Style = (Style)Resources["ResizeThumbStyle"]
+            };
+            AutomationProperties.SetName(resize, "Resize floating window");
+            var resizeStart = new System.Windows.Point();
+            var initialWidth = slot.Width;
+            var initialHeight = slot.Height;
+            resize.DragStarted += (_, _) =>
+            {
+                SelectSlot(slot, border);
+                resizeStart = Mouse.GetPosition(ScreenCanvas);
+                initialWidth = slot.Width;
+                initialHeight = slot.Height;
+            };
+            resize.DragDelta += (_, _) =>
+            {
+                var pointer = Mouse.GetPosition(ScreenCanvas);
+                slot.Width = Math.Clamp(initialWidth + (pointer.X - resizeStart.X) / ScreenCanvas.Width,
+                    0.12, 1 - slot.Left);
+                slot.Height = Math.Clamp(initialHeight + (pointer.Y - resizeStart.Y) / ScreenCanvas.Height,
+                    0.12, 1 - slot.Top);
+                UpdateTileCardPositions();
+            };
+            var footer = new Grid();
+            footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            footer.Children.Add(new TextBlock
+            {
+                Text = FormatBounds(bounds),
+                FontSize = 11,
+                Foreground = (Brush)Resources["SlotMetaBrush"],
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Tag = "Bounds"
+            });
+            Grid.SetColumn(resize, 1);
+            footer.Children.Add(resize);
+            Grid.SetRow(footer, 2);
+            grid.Children.Add(footer);
+        }
+
+        grid.Children.Add(header);
+        var appName = new TextBlock
+        {
+            Text = GetWindowDisplayName(slot),
+            FontSize = 14,
+            Foreground = (Brush)Resources["SlotMetaBrush"],
+            TextWrapping = TextWrapping.Wrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center,
+            MaxHeight = 42
+        };
+        Grid.SetRow(appName, 1);
+        grid.Children.Add(appName);
+        if (!isFloating)
+        {
+            var dimensions = new TextBlock
+            {
+                Text = FormatBounds(bounds),
+                FontSize = 12,
+                Foreground = (Brush)Resources["SlotMetaBrush"],
+                Margin = new Thickness(0, 8, 0, 0),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Tag = "Bounds"
+            };
+            Grid.SetRow(dimensions, 2);
+            grid.Children.Add(dimensions);
+        }
+
+        border.Child = grid;
+        return border;
+    }
+
+    private void SelectSlot(WindowSlot slot, Border? selectedCard = null)
+    {
+        _selectedSlot = slot;
+        foreach (var card in ScreenCanvas.Children.OfType<Border>())
+        {
+            var isSelected = ReferenceEquals(card, selectedCard) || ReferenceEquals(card.Tag, slot);
+            card.BorderBrush = isSelected
+                ? (Brush)Resources["AccentBrush"]
+                : (Brush)Resources["BorderBrush"];
+            card.BorderThickness = new Thickness(isSelected ? 2 : 1);
+        }
+        RemoveWindowButton.IsEnabled = true;
+        UpdateSelectionPanel();
+    }
+
+    private void UpdateSelectionPanel(bool refreshAppPicker = true)
+    {
+        if (SelectionEditor is null)
+            return;
+
+        var hasSelectedSlot = _currentProfile is not null && _selectedSlot is not null &&
+                              _currentProfile.Windows.Contains(_selectedSlot);
+        SelectionEditor.Visibility = hasSelectedSlot ? Visibility.Visible : Visibility.Collapsed;
+        SelectionHintText.Visibility = hasSelectedSlot ? Visibility.Collapsed : Visibility.Visible;
+        RemoveWindowButton.IsEnabled = hasSelectedSlot;
+        SelectedAppPicker.IsEnabled = !_loadingApps && _installedApps.Count > 0;
+        if (!hasSelectedSlot)
+        {
+            SelectedAppPicker.ItemsSource = null;
+            FloatingInstructionsText.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var slot = _selectedSlot!;
+        var isFloating = slot.IsFloating;
+        var tiledIndex = isFloating
+            ? -1
+            : _currentProfile!.Windows.Where(window => !window.IsFloating).ToList().IndexOf(slot);
+        SelectedSlotLabel.Text = isFloating ? "Floating window" : $"Window {tiledIndex + 1}";
+        FloatingInstructionsText.Visibility = isFloating ? Visibility.Visible : Visibility.Collapsed;
+        WindowDetailsText.Text = $"Position: {FormatBounds(GetSlotBounds(_currentProfile!, slot))}";
+
+        if (!refreshAppPicker)
+            return;
+
+        var appChoices = _installedApps.ToList();
+        var savedChoice = FindSavedAppChoice(slot, appChoices);
+        if (savedChoice is null &&
+            (!string.IsNullOrWhiteSpace(slot.ApplicationName) || !string.IsNullOrWhiteSpace(slot.ProcessName)))
+        {
+            savedChoice = new AppChoice(
+                string.IsNullOrWhiteSpace(slot.ApplicationName) ? slot.ProcessName : slot.ApplicationName,
+                slot.ProcessName,
+                slot.ExecutablePath,
+                slot.AppUserModelId,
+                slot.ApplicationId);
+            appChoices.Add(savedChoice);
+        }
+
+        var wasUpdatingControls = _updatingControls;
+        _updatingControls = true;
+        SelectedAppPicker.ItemsSource = appChoices;
+        SelectedAppPicker.ItemTemplate = (DataTemplate)Resources["AppChoiceTemplate"];
+        SelectedAppPicker.SelectedItem = savedChoice;
+        _updatingControls = wasUpdatingControls;
+    }
+
+    private void SelectedAppPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updatingControls || _selectedSlot is null || SelectedAppPicker.SelectedItem is not AppChoice choice)
+            return;
+
+        _selectedSlot.ApplicationName = choice.DisplayName;
+        _selectedSlot.ApplicationId = choice.ApplicationId;
+        _selectedSlot.AppUserModelId = choice.AppUserModelId;
+        _selectedSlot.ExecutablePath = choice.ExecutablePath;
+        _selectedSlot.ProcessName = choice.ProcessName;
+        _selectedSlot.WindowTitle = "";
+        var slotName = _selectedSlot.IsFloating
+            ? "the floating window"
+            : $"window {_currentProfile!.Windows.Where(window => !window.IsFloating).ToList().IndexOf(_selectedSlot) + 1}";
+        DrawLayout();
+        SetStatus($"Assigned {choice.DisplayName} to {slotName}. Save the profile to keep it.");
+    }
+
+    private string GetWindowDisplayName(WindowSlot slot)
+    {
+        if (!string.IsNullOrWhiteSpace(slot.ApplicationName))
+            return slot.ApplicationName;
+
+        if (string.IsNullOrWhiteSpace(slot.ProcessName))
+            return "Choose an open window";
+
+        return FindSavedAppChoice(slot, _installedApps)?.DisplayName ?? slot.ProcessName;
+    }
+
+    private static AppChoice? FindSavedAppChoice(WindowSlot slot, IReadOnlyList<AppChoice> choices)
+    {
+        return choices.FirstOrDefault(choice =>
+                   !string.IsNullOrWhiteSpace(slot.ApplicationId) &&
+                   string.Equals(choice.ApplicationId, slot.ApplicationId, StringComparison.OrdinalIgnoreCase))
+               ?? choices.FirstOrDefault(choice =>
+                   !string.IsNullOrWhiteSpace(slot.AppUserModelId) &&
+                   string.Equals(choice.AppUserModelId, slot.AppUserModelId, StringComparison.OrdinalIgnoreCase))
+               ?? choices.FirstOrDefault(choice =>
+                   !string.IsNullOrWhiteSpace(slot.ExecutablePath) &&
+                   string.Equals(choice.ExecutablePath, slot.ExecutablePath, StringComparison.OrdinalIgnoreCase))
+               ?? choices.FirstOrDefault(choice =>
+                   !string.IsNullOrWhiteSpace(slot.ProcessName) &&
+                   string.Equals(choice.ProcessName, slot.ProcessName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string FormatBounds(NormalizedRect bounds)
+    {
+        return $"Left {bounds.Left:P0} · Top {bounds.Top:P0} · {bounds.Width:P0} × {bounds.Height:P0}";
+    }
+
+    private static NormalizedRect GetTiledBounds(int index, int count, string side)
+    {
+        if (count <= 1)
+            return new NormalizedRect(0, 0, 1, 1);
+        if (count == 2)
+            return index == 0
+                ? new NormalizedRect(0, 0, 0.5, 1)
+                : new NormalizedRect(0.5, 0, 0.5, 1);
+
+        if (count == 3)
+        {
+            return side switch
+            {
+                "Left" => index switch
+                {
+                    0 => new NormalizedRect(0, 0, 0.5, 0.5),
+                    1 => new NormalizedRect(0, 0.5, 0.5, 0.5),
+                    _ => new NormalizedRect(0.5, 0, 0.5, 1)
+                },
+                "Top" => index switch
+                {
+                    0 => new NormalizedRect(0, 0, 0.5, 0.5),
+                    1 => new NormalizedRect(0.5, 0, 0.5, 0.5),
+                    _ => new NormalizedRect(0, 0.5, 1, 0.5)
+                },
+                "Bottom" => index switch
+                {
+                    0 => new NormalizedRect(0, 0, 1, 0.5),
+                    1 => new NormalizedRect(0, 0.5, 0.5, 0.5),
+                    _ => new NormalizedRect(0.5, 0.5, 0.5, 0.5)
+                },
+                _ => index switch
+                {
+                    0 => new NormalizedRect(0, 0, 0.5, 1),
+                    1 => new NormalizedRect(0.5, 0, 0.5, 0.5),
+                    _ => new NormalizedRect(0.5, 0.5, 0.5, 0.5)
+                }
+            };
+        }
+
+        return index switch
+        {
+            0 => new NormalizedRect(0, 0, 0.5, 0.5),
+            1 => new NormalizedRect(0.5, 0, 0.5, 0.5),
+            2 => new NormalizedRect(0, 0.5, 0.5, 0.5),
+            _ => new NormalizedRect(0.5, 0.5, 0.5, 0.5)
+        };
+    }
+
+    private static NormalizedRect GetSlotBounds(LayoutProfile profile, WindowSlot slot)
+    {
+        return new NormalizedRect(slot.Left, slot.Top, slot.Width, slot.Height);
+    }
+
+    private static void NormalizeTiledLayout(LayoutProfile profile)
+    {
+        var tiles = profile.Windows.Where(window => !window.IsFloating).ToList();
+        if (tiles.Count == 0 || IsValidTiledLayout(tiles))
+            return;
+
+        InitializeTiledLayout(profile);
+    }
+
+    private static bool IsValidTiledLayout(IReadOnlyList<WindowSlot> tiles)
+    {
+        var rectangles = tiles.Select(slot => new NormalizedRect(slot.Left, slot.Top, slot.Width, slot.Height)).ToList();
+        foreach (var rect in rectangles)
+        {
+            if (!double.IsFinite(rect.Left) || !double.IsFinite(rect.Top) ||
+                !double.IsFinite(rect.Width) || !double.IsFinite(rect.Height) ||
+                rect.Left < 0 || rect.Top < 0 || rect.Width <= 0 || rect.Height <= 0 ||
+                rect.Left + rect.Width > 1.00001 || rect.Top + rect.Height > 1.00001)
+                return false;
+        }
+
+        if (rectangles.Count == 1)
+            return true;
+
+        for (var first = 0; first < rectangles.Count; first++)
+        {
+            for (var second = first + 1; second < rectangles.Count; second++)
+            {
+                var horizontalOverlap = Math.Min(
+                    rectangles[first].Left + rectangles[first].Width,
+                    rectangles[second].Left + rectangles[second].Width) -
+                    Math.Max(rectangles[first].Left, rectangles[second].Left);
+                var verticalOverlap = Math.Min(
+                    rectangles[first].Top + rectangles[first].Height,
+                    rectangles[second].Top + rectangles[second].Height) -
+                    Math.Max(rectangles[first].Top, rectangles[second].Top);
+                if (horizontalOverlap > 0.00001 && verticalOverlap > 0.00001)
+                    return false;
+            }
+        }
+
+        var totalArea = rectangles.Sum(rect => rect.Width * rect.Height);
+        return Math.Abs(totalArea - 1) <= 0.0001;
+    }
+
+    private static void InitializeTiledLayout(LayoutProfile profile)
+    {
+        var tiles = profile.Windows.Where(window => !window.IsFloating).ToList();
+        for (var index = 0; index < tiles.Count; index++)
+        {
+            var bounds = GetTiledBounds(index, tiles.Count, profile.ThreeSplitSide);
+            tiles[index].Left = bounds.Left;
+            tiles[index].Top = bounds.Top;
+            tiles[index].Width = bounds.Width;
+            tiles[index].Height = bounds.Height;
+        }
+    }
+
+    private void SetStatus(string message) => StatusText.Text = message;
+}
+
+public sealed class ProfileStore
+{
+    public List<LayoutProfile> Profiles { get; set; } = [];
+}
+
+public sealed class AppearanceSettings
+{
+    public string Theme { get; set; } = "System";
+}
+
+public sealed class LayoutProfile
+{
+    public string Name { get; set; } = "New profile";
+    public string ThreeSplitSide { get; set; } = "Right";
+    public string? DisplayDeviceName { get; set; }
+    public ObservableCollection<WindowSlot> Windows { get; set; } = [];
+}
+
+public sealed class WindowSlot
+{
+    public string ApplicationName { get; set; } = "";
+    public string ApplicationId { get; set; } = "";
+    public string AppUserModelId { get; set; } = "";
+    public string ExecutablePath { get; set; } = "";
+    public string ProcessName { get; set; } = "";
+    public string WindowTitle { get; set; } = "";
+    public bool IsFloating { get; set; }
+    public double Left { get; set; }
+    public double Top { get; set; }
+    public double Width { get; set; } = 1;
+    public double Height { get; set; } = 1;
+
+    public WindowSlot Copy() => new()
+    {
+        ApplicationName = ApplicationName,
+        ApplicationId = ApplicationId,
+        AppUserModelId = AppUserModelId,
+        ExecutablePath = ExecutablePath,
+        ProcessName = ProcessName,
+        WindowTitle = WindowTitle,
+        IsFloating = IsFloating,
+        Left = Left,
+        Top = Top,
+        Width = Width,
+        Height = Height
+    };
+}
+
+public sealed record AppChoice(
+    string DisplayName,
+    string ProcessName,
+    string ExecutablePath,
+    string AppUserModelId,
+    string ApplicationId)
+{
+    public override string ToString() => DisplayName;
+}
+
+public sealed record DisplayChoice(string DeviceName, string DisplayName, int Width, int Height)
+{
+    public override string ToString() => DisplayName;
+}
+public readonly record struct NormalizedRect(double Left, double Top, double Width, double Height);
+internal readonly record struct TileEdge(
+    WindowSlot Before,
+    WindowSlot After,
+    double Coordinate,
+    double Start,
+    double End);
