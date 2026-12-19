@@ -12,6 +12,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Resource Include="Assets\Logo.png" />
     <Resource Include="Assets\window-organizer.ico" />
     <None Update="default-profiles.json" CopyToOutputDirectory="PreserveNewest"
           CopyToPublishDirectory="PreserveNewest" />

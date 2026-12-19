@@ -26,6 +26,7 @@
         <SolidColorBrush x:Key="PreviewSurfaceBrush" Color="#EEEEEE"/>
         <SolidColorBrush x:Key="PreviewScreenBrush" Color="#E5E5E5"/>
         <SolidColorBrush x:Key="WindowSlotBrush" Color="#FAFAFA"/>
+        <SolidColorBrush x:Key="WindowSlotSelectedBrush" Color="#F0F4F7"/>
         <SolidColorBrush x:Key="SlotTitleBrush" Color="#242424"/>
         <SolidColorBrush x:Key="SlotMetaBrush" Color="#616161"/>
         <SolidColorBrush x:Key="StatusBrush" Color="#616161"/>
@@ -267,9 +268,9 @@
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="208"/>
+            <ColumnDefinition Width="270"/>
             <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="280"/>
+            <ColumnDefinition Width="300"/>
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
             <RowDefinition Height="*"/>
@@ -285,8 +286,16 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                 <StackPanel Grid.Row="0">
-                    <TextBlock Text="Window Organizer" FontSize="14" FontWeight="SemiBold"
-                               Foreground="{DynamicResource SidebarTextBrush}" Margin="4,2,2,18"/>
+                    <StackPanel Orientation="Horizontal" Margin="4,2,2,22">
+                        <Image Source="Assets/Logo.png" Width="42" Height="42" Margin="0,0,10,0"
+                               Stretch="Uniform" VerticalAlignment="Center"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Window Organizer" FontSize="15" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource SidebarTextBrush}"/>
+                            <TextBlock Text="Arrange · Focus · Switch" FontSize="12"
+                                       Foreground="{DynamicResource SidebarMutedBrush}" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </StackPanel>
                     <DockPanel Margin="4,0,2,10">
                         <Button x:Name="NewProfileButton" Content="+" Width="30" Height="30" Padding="0"
                                 FontSize="19" ToolTip="Add profile" AutomationProperties.Name="Add profile"
@@ -304,8 +313,14 @@
                             <DockPanel LastChildFill="True">
                                 <TextBlock Text="{Binding Windows.Count}" Foreground="{DynamicResource SidebarMutedBrush}"
                                            FontSize="11" VerticalAlignment="Center" DockPanel.Dock="Right" Margin="8,0,0,0"/>
-                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"
-                                           VerticalAlignment="Center"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="M1,1 H15 V10 H1 Z M8,10 V13 M5,14 H11"
+                                          Stroke="{DynamicResource SidebarMutedBrush}" StrokeThickness="1.2"
+                                          Fill="Transparent" Width="16" Height="16" Stretch="Fill"
+                                          Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center"/>
+                                </StackPanel>
                             </DockPanel>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
@@ -336,25 +351,26 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <StackPanel VerticalAlignment="Center">
-                    <TextBox x:Name="ProfileNameBox" BorderThickness="0" Background="Transparent"
-                             Padding="0" FontSize="22" FontWeight="SemiBold"
-                             ToolTip="Profile name; press F2 to rename"
-                             KeyDown="ProfileNameBox_KeyDown" TextChanged="ProfileNameBox_TextChanged"/>
-                    <TextBlock Text="Window layout" Foreground="{DynamicResource SecondaryTextBrush}"
-                               FontSize="12" Margin="1,2,0,0"/>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBox x:Name="ProfileNameBox" Width="40" BorderThickness="0" Background="Transparent"
+                                 Padding="0" FontSize="22" FontWeight="SemiBold"
+                                 ToolTip="Profile name; press F2 to rename"
+                                 KeyDown="ProfileNameBox_KeyDown" TextChanged="ProfileNameBox_TextChanged"/>
+                        <TextBlock Text="Layout" FontSize="22" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" Margin="2,0,6,0"/>
+                        <Button Content="&#xE70F;" FontFamily="Segoe MDL2 Assets" Width="28" Padding="0"
+                                ToolTip="Rename profile" AutomationProperties.Name="Rename profile"
+                                Click="RenameProfileMenuItem_Click"/>
+                    </StackPanel>
+                    <TextBlock Text="Arrange your windows and save as a profile for one-click use."
+                               Foreground="{DynamicResource SecondaryTextBrush}" FontSize="13"
+                               Margin="1,3,0,0"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="SaveButton" Margin="0,0,8,0" Click="SaveButton_Click"
-                            AutomationProperties.Name="Save profile">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE74E;" FontFamily="Segoe MDL2 Assets"
-                                       FontSize="15" Margin="0,0,7,0" VerticalAlignment="Center"/>
-                            <TextBlock Text="Save" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
                     <Button x:Name="ApplyButton" Style="{StaticResource PrimaryButtonStyle}"
-                            Click="ApplyButton_Click" IsDefault="True" AutomationProperties.Name="Apply layout">
+                            Margin="0,0,8,0" Click="ApplyButton_Click" IsDefault="True"
+                            AutomationProperties.Name="Apply layout">
                         <Button.Content>
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets"
@@ -362,6 +378,13 @@
                                 <TextBlock Text="Apply layout" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button.Content>
+                    </Button>
+                    <Button x:Name="SaveButton" Click="SaveButton_Click" AutomationProperties.Name="Save profile">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE74E;" FontFamily="Segoe MDL2 Assets"
+                                       FontSize="15" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="Save" VerticalAlignment="Center"/>
+                        </StackPanel>
                     </Button>
                 </StackPanel>
             </Grid>
@@ -385,20 +408,20 @@
                         <TextBlock Text="Add floating window" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
-                <Button x:Name="RemoveWindowButton" Margin="0,0,6,0" Click="RemoveWindowButton_Click"
+                <Button x:Name="RefreshAppsButton" Click="RefreshAppsButton_Click"
+                        AutomationProperties.Name="Refresh installed apps" Margin="0,0,6,0">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="15"
+                                   Margin="0,0,7,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="Refresh apps" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="RemoveWindowButton" Click="RemoveWindowButton_Click"
                         AutomationProperties.Name="Remove selected window">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="15"
                                    Margin="0,0,7,0" VerticalAlignment="Center"/>
                         <TextBlock Text="Remove selected" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </Button>
-                <Button x:Name="RefreshAppsButton" Click="RefreshAppsButton_Click"
-                        AutomationProperties.Name="Refresh installed apps">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="15"
-                                   Margin="0,0,7,0" VerticalAlignment="Center"/>
-                        <TextBlock Text="Refresh apps" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
             </WrapPanel>
@@ -407,34 +430,27 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="220"/>
-                    <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="Display" VerticalAlignment="Center" Margin="0,0,8,0"
                            Foreground="{DynamicResource SecondaryTextBrush}"/>
                 <ComboBox x:Name="DisplayPicker" Grid.Column="1" DisplayMemberPath="DisplayName"
                           SelectedValuePath="DeviceName" SelectionChanged="DisplayPicker_SelectionChanged"/>
-                <TextBlock x:Name="ScreenSizeText" Grid.Column="3" VerticalAlignment="Center"
-                           Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
-                           Margin="12,0,0,0"/>
-                <StackPanel x:Name="ThreeLayoutPanel" Grid.Column="2" Orientation="Horizontal"
-                            HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed">
-                    <TextBlock Text="Three-window split" VerticalAlignment="Center" Margin="0,0,7,0"
-                               Foreground="{DynamicResource SecondaryTextBrush}"/>
-                    <ComboBox x:Name="ThreeSplitPicker" Width="125"
-                              SelectionChanged="ThreeSplitPicker_SelectionChanged">
-                        <ComboBoxItem Content="Stack right" Tag="Right"/>
-                        <ComboBoxItem Content="Stack left" Tag="Left"/>
-                        <ComboBoxItem Content="Stack bottom" Tag="Bottom"/>
-                        <ComboBoxItem Content="Stack top" Tag="Top"/>
-                    </ComboBox>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <Path Data="M1,2 H15 V11 H1 Z M5,14 H11 M8,11 V14"
+                          Stroke="{DynamicResource SecondaryTextBrush}" StrokeThickness="1.2"
+                          Fill="Transparent" Width="16" Height="16" Stretch="Fill"
+                          Margin="0,0,7,0" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="ScreenSizeText" VerticalAlignment="Center"
+                               Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"/>
                 </StackPanel>
             </Grid>
 
             <Grid Grid.Row="3">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="280"/>
+                    <ColumnDefinition Width="300"/>
                 </Grid.ColumnDefinitions>
                 <Border Grid.Column="0" Background="{DynamicResource SurfaceBrush}"
                         BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
@@ -445,8 +461,14 @@
                             <RowDefinition Height="*"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Text="Screen layout" FontSize="15" FontWeight="SemiBold"
-                                   Margin="0,0,0,8"/>
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
+                            <Path Data="M1,1 H7 V7 H1 Z M9,1 H15 V7 H9 Z M1,9 H7 V15 H1 Z M9,9 H15 V15 H9 Z"
+                                  Stroke="{DynamicResource PrimaryTextBrush}" StrokeThickness="1.2"
+                                  Fill="Transparent" Width="16" Height="16" Stretch="Fill"
+                                  Margin="0,0,8,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="Screen layout" FontSize="15" FontWeight="SemiBold"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
                         <Border Grid.Row="1" Background="{DynamicResource PreviewSurfaceBrush}"
                                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" Padding="8">
                             <Viewbox x:Name="PreviewViewbox" Stretch="Uniform">
@@ -454,9 +476,24 @@
                                         ClipToBounds="True"/>
                             </Viewbox>
                         </Border>
-                        <TextBlock Grid.Row="2" Text="Select a region to assign an app. Drag shared edges to resize."
-                                   Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
-                                   Margin="1,8,0,0"/>
+                        <DockPanel Grid.Row="2" Margin="1,8,0,0" LastChildFill="True">
+                            <StackPanel x:Name="ThreeLayoutPanel" Orientation="Horizontal"
+                                        HorizontalAlignment="Right" VerticalAlignment="Center"
+                                        Visibility="Collapsed" DockPanel.Dock="Right">
+                                <TextBlock Text="Three-window split" VerticalAlignment="Center" Margin="0,0,7,0"
+                                           Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                <ComboBox x:Name="ThreeSplitPicker" Width="125"
+                                          SelectionChanged="ThreeSplitPicker_SelectionChanged">
+                                    <ComboBoxItem Content="Stack right" Tag="Right"/>
+                                    <ComboBoxItem Content="Stack left" Tag="Left"/>
+                                    <ComboBoxItem Content="Stack bottom" Tag="Bottom"/>
+                                    <ComboBoxItem Content="Stack top" Tag="Top"/>
+                                </ComboBox>
+                            </StackPanel>
+                            <TextBlock Text="Select a region to assign an app. Drag shared edges to resize."
+                                       Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
+                                       VerticalAlignment="Center"/>
+                        </DockPanel>
                     </Grid>
                 </Border>
 
@@ -468,15 +505,24 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <TextBlock Text="Selected window" FontSize="16" FontWeight="SemiBold"
-                                   Margin="0,0,0,14"/>
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,14">
+                            <Path Data="M1,1 H7 V15 H1 Z M9,1 H15 V15 H9 Z"
+                                  Stroke="{DynamicResource PrimaryTextBrush}" StrokeThickness="1.2"
+                                  Fill="Transparent" Width="16" Height="16" Stretch="Fill"
+                                  Margin="0,0,8,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="Selected window" FontSize="16" FontWeight="SemiBold"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
                         <Grid Grid.Row="1">
                             <TextBlock x:Name="SelectionHintText" Text="Select a window to edit its properties."
                                        Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap"
                                        FontSize="13" VerticalAlignment="Top"/>
                             <StackPanel x:Name="SelectionEditor" Visibility="Collapsed">
-                                <TextBlock x:Name="SelectedSlotLabel" FontSize="14" FontWeight="SemiBold"
-                                           TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                <TextBlock Text="Region" Foreground="{DynamicResource SecondaryTextBrush}"
+                                           FontSize="12" Margin="0,0,0,3"/>
+                                <ComboBox x:Name="RegionPicker" Height="34" DisplayMemberPath="Label"
+                                          AutomationProperties.Name="Selected region"
+                                          SelectionChanged="RegionPicker_SelectionChanged"/>
                                 <TextBlock Text="Application" Foreground="{DynamicResource SecondaryTextBrush}"
                                            FontSize="12" Margin="0,0,0,0"/>
                                 <ComboBox x:Name="SelectedAppPicker" IsEditable="True" IsTextSearchEnabled="True"

@@ -39,6 +39,7 @@ public partial class MainWindow : Window
     private LayoutProfile? _currentProfile;
     private WindowSlot? _selectedSlot;
     private bool _updatingControls;
+    private bool _updatingRegionPicker;
     private bool _loadingApps;
     private string _appearanceMode = "System";
     private string _statusMessage = "Ready";
@@ -133,6 +134,7 @@ public partial class MainWindow : Window
                 ["PreviewSurfaceBrush"] = "#EEEEEE",
                 ["PreviewScreenBrush"] = "#E5E5E5",
                 ["WindowSlotBrush"] = "#FAFAFA",
+                ["WindowSlotSelectedBrush"] = "#F0F4F7",
                 ["SlotTitleBrush"] = "#242424",
                 ["SlotMetaBrush"] = "#616161",
                 ["StatusBrush"] = "#616161"
@@ -155,6 +157,7 @@ public partial class MainWindow : Window
                 ["PreviewSurfaceBrush"] = "#2B2B2B",
                 ["PreviewScreenBrush"] = "#202020",
                 ["WindowSlotBrush"] = "#2B2B2B",
+                ["WindowSlotSelectedBrush"] = "#333333",
                 ["SlotTitleBrush"] = "#FFFFFF",
                 ["SlotMetaBrush"] = "#B0B0B0",
                 ["StatusBrush"] = "#B0B0B0"
@@ -552,8 +555,25 @@ public partial class MainWindow : Window
 
     private void ProfileNameBox_TextChanged(object sender, TextChangedEventArgs e)
     {
+        UpdateProfileNameBoxWidth();
         if (!_updatingControls)
             UpdateStatusBar();
+    }
+
+    private void UpdateProfileNameBoxWidth()
+    {
+        if (ProfileNameBox is null)
+            return;
+
+        var measureText = new TextBlock
+        {
+            Text = string.IsNullOrEmpty(ProfileNameBox.Text) ? " " : ProfileNameBox.Text,
+            FontFamily = ProfileNameBox.FontFamily,
+            FontSize = ProfileNameBox.FontSize,
+            FontWeight = ProfileNameBox.FontWeight
+        };
+        measureText.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
+        ProfileNameBox.Width = Math.Clamp(measureText.DesiredSize.Width + 8, 40, 360);
     }
 
     private void DuplicateProfileButton_Click(object sender, RoutedEventArgs e)
@@ -1005,7 +1025,7 @@ public partial class MainWindow : Window
         var selected = ReferenceEquals(slot, _selectedSlot);
         var border = new Border
         {
-            Background = (Brush)Resources["WindowSlotBrush"],
+            Background = (Brush)Resources[selected ? "WindowSlotSelectedBrush" : "WindowSlotBrush"],
             BorderBrush = (Brush)Resources[selected ? "AccentBrush" : "BorderBrush"],
             BorderThickness = new Thickness(selected ? 2 : 1),
             CornerRadius = new CornerRadius(0),
@@ -1024,16 +1044,37 @@ public partial class MainWindow : Window
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         var header = new Grid();
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var indexBadge = new Border
+        {
+            Width = 26,
+            Height = 26,
+            CornerRadius = new CornerRadius(2),
+            Background = (Brush)Resources[selected ? "AccentBrush" : "PreviewSurfaceBrush"],
+            Margin = new Thickness(0, 0, 7, 0),
+            Tag = "RegionBadge",
+            Child = new TextBlock
+            {
+                Text = isFloating ? "F" : (index + 1).ToString(CultureInfo.InvariantCulture),
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = (Brush)Resources[selected ? "AccentTextBrush" : "SlotTitleBrush"],
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+        header.Children.Add(indexBadge);
         var title = new TextBlock
         {
-            Text = isFloating ? "Floating" : $"Window {index + 1}",
-            FontSize = 14,
+            Text = isFloating ? "Floating window" : $"Window {index + 1}",
+            FontSize = 15,
             FontWeight = FontWeights.SemiBold,
             Foreground = (Brush)Resources["SlotTitleBrush"],
             VerticalAlignment = VerticalAlignment.Center
         };
+        Grid.SetColumn(title, 1);
         header.Children.Add(title);
         if (isFloating)
         {
@@ -1047,7 +1088,7 @@ public partial class MainWindow : Window
                 Style = (Style)Resources["MoveThumbStyle"]
             };
             AutomationProperties.SetName(move, "Move floating window");
-            Grid.SetColumn(move, 1);
+            Grid.SetColumn(move, 2);
             header.Children.Add(move);
             var moveStart = new System.Windows.Point();
             var initialLeft = slot.Left;
@@ -1136,8 +1177,8 @@ public partial class MainWindow : Window
             appContent.Children.Add(new System.Windows.Controls.Image
             {
                 Source = icon,
-                Width = 30,
-                Height = 30,
+                Width = 40,
+                Height = 40,
                 Stretch = Stretch.Uniform,
                 Margin = new Thickness(0, 0, 0, 5)
             });
@@ -1173,10 +1214,24 @@ public partial class MainWindow : Window
             card.BorderBrush = isSelected
                 ? (Brush)Resources["AccentBrush"]
                 : (Brush)Resources["BorderBrush"];
+            card.Background = (Brush)Resources[isSelected ? "WindowSlotSelectedBrush" : "WindowSlotBrush"];
             card.BorderThickness = new Thickness(isSelected ? 2 : 1);
+            if (card.Child is Grid cardGrid &&
+                cardGrid.Children.OfType<Border>().FirstOrDefault(child => Equals(child.Tag, "RegionBadge")) is { } badge)
+            {
+                badge.Background = (Brush)Resources[isSelected ? "AccentBrush" : "PreviewSurfaceBrush"];
+                if (badge.Child is TextBlock badgeText)
+                    badgeText.Foreground = (Brush)Resources[isSelected ? "AccentTextBrush" : "SlotTitleBrush"];
+            }
         }
         RemoveWindowButton.IsEnabled = true;
         UpdateSelectionPanel();
+    }
+
+    private void RegionPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_updatingRegionPicker && RegionPicker.SelectedItem is RegionChoice choice)
+            SelectSlot(choice.Slot);
     }
 
     private void UpdateSelectionPanel(bool refreshAppPicker = true)
@@ -1192,6 +1247,9 @@ public partial class MainWindow : Window
         SelectedAppPicker.IsEnabled = !_loadingApps && _installedApps.Count > 0;
         if (!hasSelectedSlot)
         {
+            _updatingRegionPicker = true;
+            RegionPicker.ItemsSource = null;
+            _updatingRegionPicker = false;
             SelectedAppPicker.ItemsSource = null;
             FloatingInstructionsText.Visibility = Visibility.Collapsed;
             SetBoundsInputs(false, null);
@@ -1200,10 +1258,19 @@ public partial class MainWindow : Window
 
         var slot = _selectedSlot!;
         var isFloating = slot.IsFloating;
-        var tiledIndex = isFloating
-            ? -1
-            : _currentProfile!.Windows.Where(window => !window.IsFloating).ToList().IndexOf(slot);
-        SelectedSlotLabel.Text = isFloating ? "Floating window" : $"Window {tiledIndex + 1}";
+        _updatingRegionPicker = true;
+        var regionChoices = new List<RegionChoice>();
+        var tileNumber = 0;
+        foreach (var window in _currentProfile!.Windows)
+        {
+            var label = window.IsFloating
+                ? "Floating window"
+                : $"Window {++tileNumber}";
+            regionChoices.Add(new RegionChoice(window, label));
+        }
+        RegionPicker.ItemsSource = regionChoices;
+        RegionPicker.SelectedItem = regionChoices.FirstOrDefault(choice => ReferenceEquals(choice.Slot, slot));
+        _updatingRegionPicker = false;
         FloatingInstructionsText.Visibility = isFloating ? Visibility.Visible : Visibility.Collapsed;
         WindowDetailsText.Text = isFloating
             ? "Position and size are percentages of the display work area."
@@ -1495,6 +1562,11 @@ public partial class MainWindow : Window
     {
         _statusMessage = message;
         UpdateStatusBar();
+    }
+
+    private sealed record RegionChoice(WindowSlot Slot, string Label)
+    {
+        public override string ToString() => Label;
     }
 }
 
