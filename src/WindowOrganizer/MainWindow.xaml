@@ -343,22 +343,62 @@
                                FontSize="12" Margin="1,2,0,0"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="SaveButton" Content="Save" Margin="0,0,8,0"
-                            Click="SaveButton_Click"/>
-                    <Button x:Name="ApplyButton" Content="Apply layout" Style="{StaticResource PrimaryButtonStyle}"
-                            Click="ApplyButton_Click" IsDefault="True"/>
+                    <Button x:Name="SaveButton" Margin="0,0,8,0" Click="SaveButton_Click"
+                            AutomationProperties.Name="Save profile">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE74E;" FontFamily="Segoe MDL2 Assets"
+                                       FontSize="15" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="Save" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="ApplyButton" Style="{StaticResource PrimaryButtonStyle}"
+                            Click="ApplyButton_Click" IsDefault="True" AutomationProperties.Name="Apply layout">
+                        <Button.Content>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets"
+                                           FontSize="15" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="Apply layout" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button.Content>
+                    </Button>
                 </StackPanel>
             </Grid>
 
             <WrapPanel Grid.Row="1" Margin="0,0,0,10">
-                <Button x:Name="AddWindowButton" Content="Add tiled window" Margin="0,0,6,0"
-                        Click="AddWindowButton_Click"/>
-                <Button x:Name="AddFloatingButton" Content="Add floating window" Margin="0,0,6,0"
-                        Click="AddFloatingButton_Click"/>
-                <Button x:Name="RemoveWindowButton" Content="Remove selected" Margin="0,0,6,0"
-                        Click="RemoveWindowButton_Click"/>
-                <Button x:Name="RefreshAppsButton" Content="Refresh apps"
-                        Click="RefreshAppsButton_Click"/>
+                <Button x:Name="AddWindowButton" Margin="0,0,6,0" Click="AddWindowButton_Click"
+                        AutomationProperties.Name="Add tiled window">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Data="M1,1 H15 V15 H1 Z M8,1 V15" Stroke="{DynamicResource PrimaryTextBrush}"
+                              StrokeThickness="1.2" Fill="Transparent" Width="16" Height="16"
+                              Stretch="Fill" Margin="0,0,7,0"/>
+                        <TextBlock Text="Add tiled window" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="AddFloatingButton" Margin="0,0,6,0" Click="AddFloatingButton_Click"
+                        AutomationProperties.Name="Add floating window">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Data="M2,5 H11 V14 H2 Z M5,2 H14 V11" Stroke="{DynamicResource PrimaryTextBrush}"
+                              StrokeThickness="1.2" Fill="Transparent" Width="16" Height="16"
+                              Stretch="Fill" Margin="0,0,7,0"/>
+                        <TextBlock Text="Add floating window" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="RemoveWindowButton" Margin="0,0,6,0" Click="RemoveWindowButton_Click"
+                        AutomationProperties.Name="Remove selected window">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="15"
+                                   Margin="0,0,7,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="Remove selected" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="RefreshAppsButton" Click="RefreshAppsButton_Click"
+                        AutomationProperties.Name="Refresh installed apps">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="15"
+                                   Margin="0,0,7,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="Refresh apps" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
             </WrapPanel>
 
             <Grid Grid.Row="2" Margin="0,0,0,9">
