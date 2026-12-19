@@ -490,7 +490,24 @@ public partial class MainWindow : Window
         {
             item.IsSelected = true;
             item.Focus();
+            item.ContextMenu ??= CreateProfileContextMenu();
         }
+    }
+
+    private System.Windows.Controls.ContextMenu CreateProfileContextMenu()
+    {
+        var menu = new System.Windows.Controls.ContextMenu();
+        var rename = new System.Windows.Controls.MenuItem { Header = "Rename" };
+        rename.Click += RenameProfileMenuItem_Click;
+        var duplicate = new System.Windows.Controls.MenuItem { Header = "Duplicate" };
+        duplicate.Click += DuplicateProfileButton_Click;
+        var delete = new System.Windows.Controls.MenuItem { Header = "Delete" };
+        delete.Click += DeleteProfileButton_Click;
+        menu.Items.Add(rename);
+        menu.Items.Add(duplicate);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(delete);
+        return menu;
     }
 
     private void RenameProfileMenuItem_Click(object sender, RoutedEventArgs e)

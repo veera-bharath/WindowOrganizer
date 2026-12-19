@@ -216,20 +216,6 @@
                             </DockPanel>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
-                    <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
-                            <Setter Property="ContextMenu">
-                                <Setter.Value>
-                                    <ContextMenu>
-                                        <MenuItem Header="Rename" Click="RenameProfileMenuItem_Click"/>
-                                        <MenuItem Header="Duplicate" Click="DuplicateProfileButton_Click"/>
-                                        <Separator/>
-                                        <MenuItem Header="Delete" Click="DeleteProfileButton_Click"/>
-                                    </ContextMenu>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
-                    </ListBox.ItemContainerStyle>
                 </ListBox>
                 <StackPanel Grid.Row="2" Margin="3,10,3,0">
                     <Separator Margin="0,0,0,9"/>
