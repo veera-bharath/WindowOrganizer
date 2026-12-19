@@ -1231,7 +1231,6 @@ public partial class MainWindow : Window
         _updatingControls = true;
         SelectedAppPicker.ItemsSource = appChoices;
         SelectedAppPicker.ItemTemplate = (DataTemplate)Resources["AppChoiceTemplate"];
-        SelectedAppPicker.DisplayMemberPath = nameof(AppChoice.DisplayName);
         SelectedAppPicker.SelectedItem = savedChoice;
         _updatingControls = wasUpdatingControls;
     }

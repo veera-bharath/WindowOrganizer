@@ -100,6 +100,93 @@
             <Setter Property="Padding" Value="7,4"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton Focusable="False" ClickMode="Press"
+                                          IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                          Background="Transparent" BorderThickness="0"
+                                          HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center">
+                                <Border x:Name="ComboBorder" Background="{TemplateBinding Background}"
+                                        BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                        CornerRadius="4" Padding="{TemplateBinding Padding}">
+                                    <Grid>
+                                        <ContentPresenter x:Name="SelectionPresenter"
+                                            Content="{TemplateBinding SelectionBoxItem}"
+                                            ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                            ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
+                                            Margin="0,0,22,0" VerticalAlignment="Center"/>
+                                        <TextBox x:Name="PART_EditableTextBox" Visibility="Collapsed"
+                                                 Text="{Binding Text, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                 Background="Transparent" Foreground="{TemplateBinding Foreground}"
+                                                 BorderThickness="0" Padding="0,0,22,0"
+                                                 VerticalContentAlignment="Center"
+                                                 IsReadOnly="{TemplateBinding IsReadOnly}"/>
+                                        <Path Data="M 0 0 L 4 4 L 8 0 Z" Width="8" Height="4"
+                                              Fill="{DynamicResource SecondaryTextBrush}"
+                                              HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
+                            </ToggleButton>
+                            <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True"
+                                   Focusable="False" IsOpen="{TemplateBinding IsDropDownOpen}">
+                                <Border Background="{DynamicResource SurfaceBrush}"
+                                        BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                                        CornerRadius="4" Margin="0,3,0,0" MaxHeight="320"
+                                        MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
+                                    <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto"
+                                                  HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEditable" Value="True">
+                                <Setter TargetName="SelectionPresenter" Property="Visibility" Value="Collapsed"/>
+                                <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ComboBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="ComboBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsDropDownOpen" Value="True">
+                                <Setter TargetName="ComboBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ComboBorder" Property="Opacity" Value="0.5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="ItemBorder" Background="Transparent" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource SidebarHoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource SidebarItemBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="#707070"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style TargetType="ListBoxItem">
             <Setter Property="Padding" Value="9,7"/>
@@ -195,13 +282,17 @@
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <DockPanel Grid.Row="0" Margin="4,2,2,10">
-                    <Button x:Name="NewProfileButton" Content="+" Width="30" Height="30" Padding="0"
-                            FontSize="19" ToolTip="Add profile" AutomationProperties.Name="Add profile"
-                            Click="NewProfileButton_Click" DockPanel.Dock="Right"/>
-                    <TextBlock Text="Profiles" FontSize="16" FontWeight="SemiBold"
-                               VerticalAlignment="Center" Foreground="{DynamicResource SidebarTextBrush}"/>
-                </DockPanel>
+                <StackPanel Grid.Row="0">
+                    <TextBlock Text="Window Organizer" FontSize="14" FontWeight="SemiBold"
+                               Foreground="{DynamicResource SidebarTextBrush}" Margin="4,2,2,18"/>
+                    <DockPanel Margin="4,0,2,10">
+                        <Button x:Name="NewProfileButton" Content="+" Width="30" Height="30" Padding="0"
+                                FontSize="19" ToolTip="Add profile" AutomationProperties.Name="Add profile"
+                                Click="NewProfileButton_Click" DockPanel.Dock="Right"/>
+                        <TextBlock Text="Profiles" FontSize="16" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" Foreground="{DynamicResource SidebarTextBrush}"/>
+                    </DockPanel>
+                </StackPanel>
                 <ListBox x:Name="ProfileList" Grid.Row="1" Background="Transparent" BorderThickness="0"
                          SelectionChanged="ProfileList_SelectionChanged"
                          PreviewMouseRightButtonDown="ProfileList_PreviewMouseRightButtonDown"
@@ -231,7 +322,7 @@
             </Grid>
         </Border>
 
-        <Grid Grid.Column="1" Grid.Row="0" Margin="18,14,14,10">
+        <Grid Grid.Column="1" Grid.ColumnSpan="2" Grid.Row="0" Margin="18,14,14,10">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
@@ -299,84 +390,96 @@
             </Grid>
 
             <Grid Grid.Row="3">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
-                <TextBlock Grid.Row="0" Text="Screen layout" FontSize="15" FontWeight="SemiBold"
-                           Margin="0,0,0,7"/>
-                <Border Grid.Row="1" Background="{DynamicResource PreviewSurfaceBrush}"
-                        BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" Padding="9">
-                    <Viewbox x:Name="PreviewViewbox" Stretch="Uniform">
-                        <Canvas x:Name="ScreenCanvas" Background="{DynamicResource PreviewScreenBrush}"
-                                ClipToBounds="True"/>
-                    </Viewbox>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="280"/>
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Background="{DynamicResource SurfaceBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                        CornerRadius="4" Padding="10">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="Screen layout" FontSize="15" FontWeight="SemiBold"
+                                   Margin="0,0,0,8"/>
+                        <Border Grid.Row="1" Background="{DynamicResource PreviewSurfaceBrush}"
+                                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" Padding="8">
+                            <Viewbox x:Name="PreviewViewbox" Stretch="Uniform">
+                                <Canvas x:Name="ScreenCanvas" Background="{DynamicResource PreviewScreenBrush}"
+                                        ClipToBounds="True"/>
+                            </Viewbox>
+                        </Border>
+                        <TextBlock Grid.Row="2" Text="Select a region to assign an app. Drag shared edges to resize."
+                                   Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
+                                   Margin="1,8,0,0"/>
+                    </Grid>
                 </Border>
-                <TextBlock Grid.Row="2" Text="Select a region to assign an app. Drag shared edges to resize."
-                           Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
-                           Margin="1,7,0,0"/>
+
+                <Border Grid.Column="1" Margin="12,0,0,0"
+                        Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1" CornerRadius="4">
+                    <Grid Margin="14,13,14,12">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="Selected window" FontSize="16" FontWeight="SemiBold"
+                                   Margin="0,0,0,14"/>
+                        <Grid Grid.Row="1">
+                            <TextBlock x:Name="SelectionHintText" Text="Select a window to edit its properties."
+                                       Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap"
+                                       FontSize="13" VerticalAlignment="Top"/>
+                            <StackPanel x:Name="SelectionEditor" Visibility="Collapsed">
+                                <TextBlock x:Name="SelectedSlotLabel" FontSize="14" FontWeight="SemiBold"
+                                           TextWrapping="Wrap" Margin="0,0,0,12"/>
+                                <TextBlock Text="Application" Foreground="{DynamicResource SecondaryTextBrush}"
+                                           FontSize="12" Margin="0,0,0,5"/>
+                                <ComboBox x:Name="SelectedAppPicker" IsEditable="True" IsTextSearchEnabled="True"
+                                          TextSearch.TextPath="DisplayName" StaysOpenOnEdit="True" Height="34"
+                                          HorizontalAlignment="Stretch"
+                                          AutomationProperties.Name="Installed application"
+                                          SelectionChanged="SelectedAppPicker_SelectionChanged"/>
+                                <TextBlock x:Name="WindowDetailsText" Foreground="{DynamicResource SecondaryTextBrush}"
+                                           FontSize="12" TextWrapping="Wrap" Margin="0,9,0,14"/>
+                                <TextBlock Text="Position and size" FontSize="13" FontWeight="SemiBold"
+                                           Margin="0,0,0,8"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Text="Left (%)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                    <TextBlock Grid.Column="1" Text="Top (%)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                    <TextBox x:Name="LeftInput" Grid.Row="1" Margin="0,3,6,8"
+                                             LostFocus="BoundsInput_LostFocus" KeyDown="BoundsInput_KeyDown"/>
+                                    <TextBox x:Name="TopInput" Grid.Row="1" Grid.Column="1" Margin="0,3,0,8"
+                                             LostFocus="BoundsInput_LostFocus" KeyDown="BoundsInput_KeyDown"/>
+                                    <TextBlock Grid.Row="2" Text="Width (%)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="Height (%)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                    <TextBox x:Name="WidthInput" Grid.Row="3" Margin="0,3,6,8"
+                                             LostFocus="BoundsInput_LostFocus" KeyDown="BoundsInput_KeyDown"/>
+                                    <TextBox x:Name="HeightInput" Grid.Row="3" Grid.Column="1" Margin="0,3,0,8"
+                                             LostFocus="BoundsInput_LostFocus" KeyDown="BoundsInput_KeyDown"/>
+                                </Grid>
+                                <TextBlock x:Name="FloatingInstructionsText"
+                                           Text="For tiled regions, drag a shared edge to resize. Move or resize floating windows in the preview."
+                                           Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
+                                           TextWrapping="Wrap" Margin="0,7,0,0" Visibility="Collapsed"/>
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+                </Border>
             </Grid>
         </Grid>
-
-        <Border Grid.Column="2" Grid.Row="0" Background="{DynamicResource SurfaceBrush}"
-                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0">
-            <Grid Margin="14,17,14,12">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
-                <TextBlock Text="Selected window" FontSize="16" FontWeight="SemiBold"
-                           Margin="0,0,0,16"/>
-                <Grid Grid.Row="1">
-                    <TextBlock x:Name="SelectionHintText" Text="Select a window to edit its properties."
-                               Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap"
-                               FontSize="13" VerticalAlignment="Top"/>
-                    <StackPanel x:Name="SelectionEditor" Visibility="Collapsed">
-                        <TextBlock x:Name="SelectedSlotLabel" FontSize="14" FontWeight="SemiBold"
-                                   TextWrapping="Wrap" Margin="0,0,0,12"/>
-                        <TextBlock Text="Application" Foreground="{DynamicResource SecondaryTextBrush}"
-                                   FontSize="12" Margin="0,0,0,5"/>
-                        <ComboBox x:Name="SelectedAppPicker" IsEditable="True" IsTextSearchEnabled="True"
-                                  StaysOpenOnEdit="True" Height="34"
-                                  AutomationProperties.Name="Installed application"
-                                  SelectionChanged="SelectedAppPicker_SelectionChanged"/>
-                        <TextBlock x:Name="WindowDetailsText" Foreground="{DynamicResource SecondaryTextBrush}"
-                                   FontSize="12" TextWrapping="Wrap" Margin="0,9,0,14"/>
-                        <TextBlock Text="Position and size" FontSize="13" FontWeight="SemiBold"
-                                   Margin="0,0,0,8"/>
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
-                            <TextBlock Text="Left (%)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"/>
-                            <TextBlock Grid.Column="1" Text="Top (%)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"/>
-                            <TextBox x:Name="LeftInput" Grid.Row="1" Margin="0,3,6,8"
-                                     LostFocus="BoundsInput_LostFocus" KeyDown="BoundsInput_KeyDown"/>
-                            <TextBox x:Name="TopInput" Grid.Row="1" Grid.Column="1" Margin="0,3,0,8"
-                                     LostFocus="BoundsInput_LostFocus" KeyDown="BoundsInput_KeyDown"/>
-                            <TextBlock Grid.Row="2" Text="Width (%)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"/>
-                            <TextBlock Grid.Row="2" Grid.Column="1" Text="Height (%)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"/>
-                            <TextBox x:Name="WidthInput" Grid.Row="3" Margin="0,3,6,8"
-                                     LostFocus="BoundsInput_LostFocus" KeyDown="BoundsInput_KeyDown"/>
-                            <TextBox x:Name="HeightInput" Grid.Row="3" Grid.Column="1" Margin="0,3,0,8"
-                                     LostFocus="BoundsInput_LostFocus" KeyDown="BoundsInput_KeyDown"/>
-                        </Grid>
-                        <TextBlock x:Name="FloatingInstructionsText"
-                                   Text="For tiled regions, drag a shared edge to resize. Move or resize floating windows in the preview."
-                                   Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
-                                   TextWrapping="Wrap" Margin="0,7,0,0" Visibility="Collapsed"/>
-                    </StackPanel>
-                </Grid>
-            </Grid>
-        </Border>
 
         <Border Grid.Column="0" Grid.ColumnSpan="3" Grid.Row="1"
                 Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource BorderBrush}"
