@@ -1553,40 +1553,128 @@ public sealed record AppChoice(
     string AppUserModelId,
     string ApplicationId)
 {
-    public ImageSource? IconSource => AppIconCache.Get(ExecutablePath);
+    public ImageSource? IconSource => AppIconCache.Get(ExecutablePath, ApplicationId, AppUserModelId);
 
     public override string ToString() => DisplayName;
 }
 
 internal static class AppIconCache
 {
+    private static readonly Guid ShellItemImageFactoryId = new("BCC18B79-BA16-442F-80C4-8A59C30C463B");
     private static readonly Dictionary<string, ImageSource?> Icons = new(StringComparer.OrdinalIgnoreCase);
 
-    public static ImageSource? Get(string executablePath)
+    public static ImageSource? Get(string executablePath, string applicationId, string appUserModelId)
     {
-        if (string.IsNullOrWhiteSpace(executablePath) || !File.Exists(executablePath))
+        var shellAppId = !string.IsNullOrWhiteSpace(appUserModelId) ? appUserModelId : applicationId;
+        var key = File.Exists(executablePath)
+            ? $"file:{executablePath}"
+            : !string.IsNullOrWhiteSpace(shellAppId) ? $"app:{shellAppId}" : "";
+        if (key.Length == 0)
             return null;
-        if (Icons.TryGetValue(executablePath, out var cached))
+        if (Icons.TryGetValue(key, out var cached))
             return cached;
 
+        var source = File.Exists(executablePath) ? GetExecutableIcon(executablePath) : null;
+        source ??= GetShellAppIcon(shellAppId);
+        return Icons[key] = source;
+    }
+
+    private static ImageSource? GetExecutableIcon(string executablePath)
+    {
         try
         {
             using var icon = System.Drawing.Icon.ExtractAssociatedIcon(executablePath);
             if (icon is null)
-                return Icons[executablePath] = null;
+                return null;
 
             var source = Imaging.CreateBitmapSourceFromHIcon(
                 icon.Handle,
                 Int32Rect.Empty,
                 BitmapSizeOptions.FromWidthAndHeight(32, 32));
             source.Freeze();
-            return Icons[executablePath] = source;
+            return source;
         }
-        catch (Exception exception) when (exception is ArgumentException or IOException or ExternalException)
+        catch (Exception exception) when (exception is ArgumentException or IOException or ExternalException or System.ComponentModel.Win32Exception)
         {
-            return Icons[executablePath] = null;
+            return null;
         }
     }
+
+    private static ImageSource? GetShellAppIcon(string appId)
+    {
+        if (string.IsNullOrWhiteSpace(appId))
+            return null;
+
+        var parsingName = appId.StartsWith("shell:", StringComparison.OrdinalIgnoreCase)
+            ? appId
+            : $@"shell:AppsFolder\{appId}";
+        IntPtr itemIdList = IntPtr.Zero;
+        IntPtr bitmap = IntPtr.Zero;
+        IShellItemImageFactory? imageFactory = null;
+        try
+        {
+            var interfaceId = ShellItemImageFactoryId;
+            if (SHParseDisplayName(parsingName, IntPtr.Zero, out itemIdList, 0, out _) != 0 ||
+                SHCreateItemFromIDList(itemIdList, ref interfaceId, out imageFactory) != 0 ||
+                imageFactory.GetImage(new NativeSize(32, 32), 0x5, out bitmap) != 0 ||
+                bitmap == IntPtr.Zero)
+                return null;
+
+            var source = Imaging.CreateBitmapSourceFromHBitmap(bitmap, IntPtr.Zero, Int32Rect.Empty,
+                BitmapSizeOptions.FromWidthAndHeight(32, 32));
+            source.Freeze();
+            return source;
+        }
+        catch (Exception exception) when (exception is COMException or ExternalException or ArgumentException or System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
+        finally
+        {
+            if (bitmap != IntPtr.Zero)
+                DeleteObject(bitmap);
+            if (imageFactory is not null)
+                Marshal.ReleaseComObject(imageFactory);
+            if (itemIdList != IntPtr.Zero)
+                CoTaskMemFree(itemIdList);
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly struct NativeSize(int width, int height)
+    {
+        public readonly int Width = width;
+        public readonly int Height = height;
+    }
+
+    [ComImport]
+    [Guid("BCC18B79-BA16-442F-80C4-8A59C30C463B")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellItemImageFactory
+    {
+        [PreserveSig]
+        int GetImage(NativeSize size, uint flags, out IntPtr bitmap);
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SHParseDisplayName(
+        string name,
+        IntPtr bindContext,
+        out IntPtr itemIdList,
+        uint attributesIn,
+        out uint attributesOut);
+
+    [DllImport("shell32.dll", PreserveSig = true)]
+    private static extern int SHCreateItemFromIDList(
+        IntPtr itemIdList,
+        ref Guid interfaceId,
+        out IShellItemImageFactory imageFactory);
+
+    [DllImport("ole32.dll")]
+    private static extern void CoTaskMemFree(IntPtr memory);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(IntPtr handle);
 }
 
 public sealed record DisplayChoice(string DeviceName, string DisplayName, int Width, int Height)

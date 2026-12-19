@@ -116,6 +116,7 @@
                                             Content="{TemplateBinding SelectionBoxItem}"
                                             ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                             ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
+                                            TextElement.Foreground="{TemplateBinding Foreground}"
                                             Margin="0,0,22,0" VerticalAlignment="Center"/>
                                         <TextBox x:Name="PART_EditableTextBox" Visibility="Collapsed"
                                                  Text="{Binding Text, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -171,7 +172,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ComboBoxItem">
                         <Border x:Name="ItemBorder" Background="Transparent" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter/>
+                            <ContentPresenter TextElement.Foreground="{TemplateBinding Foreground}"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsHighlighted" Value="True">
@@ -474,16 +475,16 @@
                                        FontSize="13" VerticalAlignment="Top"/>
                             <StackPanel x:Name="SelectionEditor" Visibility="Collapsed">
                                 <TextBlock x:Name="SelectedSlotLabel" FontSize="14" FontWeight="SemiBold"
-                                           TextWrapping="Wrap" Margin="0,0,0,12"/>
+                                           TextWrapping="Wrap" Margin="0,0,0,4"/>
                                 <TextBlock Text="Application" Foreground="{DynamicResource SecondaryTextBrush}"
-                                           FontSize="12" Margin="0,0,0,5"/>
+                                           FontSize="12" Margin="0,0,0,0"/>
                                 <ComboBox x:Name="SelectedAppPicker" IsEditable="True" IsTextSearchEnabled="True"
                                           TextSearch.TextPath="DisplayName" StaysOpenOnEdit="True" Height="34"
                                           HorizontalAlignment="Stretch"
                                           AutomationProperties.Name="Installed application"
                                           SelectionChanged="SelectedAppPicker_SelectionChanged"/>
                                 <TextBlock x:Name="WindowDetailsText" Foreground="{DynamicResource SecondaryTextBrush}"
-                                           FontSize="12" TextWrapping="Wrap" Margin="0,9,0,14"/>
+                                           FontSize="12" TextWrapping="Wrap" Margin="0,4,0,12"/>
                                 <TextBlock Text="Position and size" FontSize="13" FontWeight="SemiBold"
                                            Margin="0,0,0,8"/>
                                 <Grid>
