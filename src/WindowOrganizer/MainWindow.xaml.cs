@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -10,6 +11,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Interop;
+using System.Windows.Media.Imaging;
 using Screen = System.Windows.Forms.Screen;
 using Brush = System.Windows.Media.Brush;
 using Color = System.Windows.Media.Color;
@@ -17,6 +19,7 @@ using ColorConverter = System.Windows.Media.ColorConverter;
 using Panel = System.Windows.Controls.Panel;
 using Cursors = System.Windows.Input.Cursors;
 using ComboBox = System.Windows.Controls.ComboBox;
+using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 
 namespace WindowOrganizer;
 
@@ -30,6 +33,7 @@ public partial class MainWindow : Window
 
     private readonly ObservableCollection<LayoutProfile> _profiles = [];
     private readonly List<AppChoice> _installedApps = [];
+    private readonly HashSet<LayoutProfile> _unsavedNewProfiles = [];
     private readonly string _profilePath = AppDataPaths.ProfilesPath;
     private readonly string _settingsPath = AppDataPaths.SettingsPath;
     private LayoutProfile? _currentProfile;
@@ -37,6 +41,8 @@ public partial class MainWindow : Window
     private bool _updatingControls;
     private bool _loadingApps;
     private string _appearanceMode = "System";
+    private string _statusMessage = "Ready";
+    private string _savedProfileSnapshot = "";
 
     public MainWindow()
     {
@@ -135,23 +141,23 @@ public partial class MainWindow : Window
             {
                 ["AppBackgroundBrush"] = "#202020",
                 ["SurfaceBrush"] = "#202020",
-                ["InputBrush"] = "#2B2B2B",
+                ["InputBrush"] = "#303030",
                 ["PrimaryTextBrush"] = "#FFFFFF",
-                ["SecondaryTextBrush"] = "#B3B3B3",
-                ["BorderBrush"] = "#3D3D3D",
-                ["SidebarBrush"] = "#1C1C1C",
+                ["SecondaryTextBrush"] = "#B0B0B0",
+                ["BorderBrush"] = "#414141",
+                ["SidebarBrush"] = "#191919",
                 ["SidebarTextBrush"] = "#FFFFFF",
-                ["SidebarMutedBrush"] = "#B3B3B3",
-                ["SidebarItemBrush"] = "#333333",
-                ["SidebarHoverBrush"] = "#2A2A2A",
+                ["SidebarMutedBrush"] = "#B0B0B0",
+                ["SidebarItemBrush"] = "#303030",
+                ["SidebarHoverBrush"] = "#383838",
                 ["AccentBrush"] = "#60CDFF",
                 ["AccentTextBrush"] = "#003E5C",
-                ["PreviewSurfaceBrush"] = "#242424",
-                ["PreviewScreenBrush"] = "#141414",
-                ["WindowSlotBrush"] = "#282828",
+                ["PreviewSurfaceBrush"] = "#2B2B2B",
+                ["PreviewScreenBrush"] = "#202020",
+                ["WindowSlotBrush"] = "#2B2B2B",
                 ["SlotTitleBrush"] = "#FFFFFF",
-                ["SlotMetaBrush"] = "#C5C5C5",
-                ["StatusBrush"] = "#B3B3B3"
+                ["SlotMetaBrush"] = "#B0B0B0",
+                ["StatusBrush"] = "#B0B0B0"
             };
 
         foreach (var (key, value) in palette)
@@ -234,7 +240,11 @@ public partial class MainWindow : Window
         }
 
         if (_profiles.Count == 0)
-            _profiles.Add(new LayoutProfile { Name = "My workspace" });
+        {
+            var profile = new LayoutProfile { Name = "My workspace" };
+            _profiles.Add(profile);
+            _unsavedNewProfiles.Add(profile);
+        }
     }
 
     private void LoadDisplays()
@@ -310,10 +320,49 @@ public partial class MainWindow : Window
 
     private void ProfileList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (ProfileList.SelectedItem is not LayoutProfile profile)
+        if (_updatingControls || ProfileList.SelectedItem is not LayoutProfile profile)
+            return;
+        if (ReferenceEquals(profile, _currentProfile))
             return;
 
+        if (_currentProfile is { } previousProfile && HasUnsavedChanges())
+        {
+            var answer = System.Windows.MessageBox.Show(
+                $"Save changes to '{previousProfile.Name}' before switching profiles?",
+                "Unsaved changes",
+                MessageBoxButton.YesNoCancel,
+                MessageBoxImage.Question);
+            if (answer == MessageBoxResult.Cancel)
+            {
+                RestoreProfileSelection(previousProfile);
+                return;
+            }
+
+            if (answer == MessageBoxResult.Yes)
+            {
+                if (!TrySaveCurrentProfile())
+                {
+                    RestoreProfileSelection(previousProfile);
+                    return;
+                }
+                SaveProfiles();
+            }
+            else if (_unsavedNewProfiles.Remove(previousProfile))
+            {
+                _updatingControls = true;
+                _profiles.Remove(previousProfile);
+                if (_profiles.Contains(profile))
+                    ProfileList.SelectedItem = profile;
+                _updatingControls = false;
+            }
+            else
+            {
+                RestoreProfile(previousProfile, _savedProfileSnapshot);
+            }
+        }
+
         _currentProfile = profile;
+        _savedProfileSnapshot = SerializeProfile(profile);
         NormalizeTiledLayout(profile);
         _selectedSlot = null;
         _updatingControls = true;
@@ -329,6 +378,29 @@ public partial class MainWindow : Window
         _updatingControls = false;
         LoadDisplays();
         DrawLayout();
+    }
+
+    private void RestoreProfileSelection(LayoutProfile profile)
+    {
+        _updatingControls = true;
+        ProfileList.SelectedItem = profile;
+        _updatingControls = false;
+    }
+
+    private void RestoreProfile(LayoutProfile profile, string snapshot)
+    {
+        var savedProfile = JsonSerializer.Deserialize<LayoutProfile>(snapshot);
+        if (savedProfile is null)
+            throw new JsonException("The saved profile snapshot could not be restored.");
+
+        profile.Name = savedProfile.Name;
+        profile.ThreeSplitSide = savedProfile.ThreeSplitSide;
+        profile.DisplayDeviceName = savedProfile.DisplayDeviceName;
+        profile.Windows.Clear();
+        foreach (var window in savedProfile.Windows)
+            profile.Windows.Add(window);
+        ProfileList.Items.Refresh();
+        _selectedSlot = null;
     }
 
     private void AddWindowButton_Click(object sender, RoutedEventArgs e)
@@ -401,10 +473,70 @@ public partial class MainWindow : Window
     {
         var profile = new LayoutProfile { Name = GetUniqueName("New profile") };
         _profiles.Add(profile);
+        _unsavedNewProfiles.Add(profile);
         ProfileList.SelectedItem = profile;
         ProfileNameBox.Focus();
         ProfileNameBox.SelectAll();
         SetStatus("New profile created. Name it, add windows, and save.");
+    }
+
+    private void ProfileList_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        var element = e.OriginalSource as DependencyObject;
+        while (element is not null and not ListBoxItem)
+            element = VisualTreeHelper.GetParent(element);
+
+        if (element is ListBoxItem item)
+        {
+            item.IsSelected = true;
+            item.Focus();
+        }
+    }
+
+    private void RenameProfileMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentProfile is null)
+            return;
+
+        ProfileNameBox.Focus();
+        ProfileNameBox.SelectAll();
+    }
+
+    private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.S)
+        {
+            SaveButton_Click(SaveButton, new RoutedEventArgs());
+            e.Handled = true;
+        }
+        else if (e.Key == Key.F2 && _currentProfile is not null)
+        {
+            RenameProfileMenuItem_Click(sender, new RoutedEventArgs());
+            e.Handled = true;
+        }
+    }
+
+    private void ProfileNameBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            SaveButton_Click(SaveButton, new RoutedEventArgs());
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape && _currentProfile is not null)
+        {
+            _updatingControls = true;
+            ProfileNameBox.Text = _currentProfile.Name;
+            _updatingControls = false;
+            UpdateStatusBar();
+            e.Handled = true;
+        }
+    }
+
+    private void ProfileNameBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!_updatingControls)
+            UpdateStatusBar();
     }
 
     private void DuplicateProfileButton_Click(object sender, RoutedEventArgs e)
@@ -421,6 +553,7 @@ public partial class MainWindow : Window
                 _currentProfile.Windows.Select(slot => slot.Copy()))
         };
         _profiles.Add(copy);
+        _unsavedNewProfiles.Add(copy);
         ProfileList.SelectedItem = copy;
         SetStatus("Profile duplicated. Save to persist the copy.");
     }
@@ -444,6 +577,7 @@ public partial class MainWindow : Window
             return;
 
         var index = ProfileList.SelectedIndex;
+        _unsavedNewProfiles.Remove(_currentProfile);
         _profiles.Remove(_currentProfile);
         ProfileList.SelectedIndex = Math.Min(index, _profiles.Count - 1);
         SaveProfiles();
@@ -540,6 +674,9 @@ public partial class MainWindow : Window
         var json = JsonSerializer.Serialize(store, new JsonSerializerOptions { WriteIndented = true });
         Directory.CreateDirectory(Path.GetDirectoryName(_profilePath)!);
         File.WriteAllText(_profilePath, json);
+        _unsavedNewProfiles.Clear();
+        if (_currentProfile is not null)
+            _savedProfileSnapshot = SerializeProfile(_currentProfile);
     }
 
     private bool TrySaveCurrentProfile()
@@ -643,6 +780,7 @@ public partial class MainWindow : Window
         AddFloatingButton.IsEnabled = !_currentProfile.Windows.Any(window => window.IsFloating) &&
                                       _currentProfile.Windows.Count < 5;
         UpdateSelectionPanel();
+        UpdateStatusBar();
     }
 
     private void AddTileDividers(IReadOnlyDictionary<WindowSlot, Border> tileCards)
@@ -831,6 +969,7 @@ public partial class MainWindow : Window
         }
 
         UpdateSelectionPanel(refreshAppPicker: false);
+        UpdateStatusBar();
     }
 
     private static IEnumerable<TextBlock> FindTextBlocks(DependencyObject parent)
@@ -969,8 +1108,26 @@ public partial class MainWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             MaxHeight = 42
         };
-        Grid.SetRow(appName, 1);
-        grid.Children.Add(appName);
+        var appContent = new StackPanel
+        {
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var appChoice = FindSavedAppChoice(slot, _installedApps);
+        if (appChoice?.IconSource is { } icon)
+        {
+            appContent.Children.Add(new System.Windows.Controls.Image
+            {
+                Source = icon,
+                Width = 30,
+                Height = 30,
+                Stretch = Stretch.Uniform,
+                Margin = new Thickness(0, 0, 0, 5)
+            });
+        }
+        appContent.Children.Add(appName);
+        Grid.SetRow(appContent, 1);
+        grid.Children.Add(appContent);
         if (!isFloating)
         {
             var dimensions = new TextBlock
@@ -1020,6 +1177,7 @@ public partial class MainWindow : Window
         {
             SelectedAppPicker.ItemsSource = null;
             FloatingInstructionsText.Visibility = Visibility.Collapsed;
+            SetBoundsInputs(false, null);
             return;
         }
 
@@ -1030,7 +1188,10 @@ public partial class MainWindow : Window
             : _currentProfile!.Windows.Where(window => !window.IsFloating).ToList().IndexOf(slot);
         SelectedSlotLabel.Text = isFloating ? "Floating window" : $"Window {tiledIndex + 1}";
         FloatingInstructionsText.Visibility = isFloating ? Visibility.Visible : Visibility.Collapsed;
-        WindowDetailsText.Text = $"Position: {FormatBounds(GetSlotBounds(_currentProfile!, slot))}";
+        WindowDetailsText.Text = isFloating
+            ? "Position and size are percentages of the display work area."
+            : "Drag a shared edge to resize tiled regions.";
+        SetBoundsInputs(isFloating, slot);
 
         if (!refreshAppPicker)
             return;
@@ -1053,8 +1214,75 @@ public partial class MainWindow : Window
         _updatingControls = true;
         SelectedAppPicker.ItemsSource = appChoices;
         SelectedAppPicker.ItemTemplate = (DataTemplate)Resources["AppChoiceTemplate"];
+        SelectedAppPicker.DisplayMemberPath = nameof(AppChoice.DisplayName);
         SelectedAppPicker.SelectedItem = savedChoice;
         _updatingControls = wasUpdatingControls;
+    }
+
+    private void SetBoundsInputs(bool enabled, WindowSlot? slot)
+    {
+        var values = slot is null
+            ? new[] { "", "", "", "" }
+            : new[]
+            {
+                (slot.Left * 100).ToString("0.#", CultureInfo.CurrentCulture),
+                (slot.Top * 100).ToString("0.#", CultureInfo.CurrentCulture),
+                (slot.Width * 100).ToString("0.#", CultureInfo.CurrentCulture),
+                (slot.Height * 100).ToString("0.#", CultureInfo.CurrentCulture)
+            };
+        var inputs = new[] { LeftInput, TopInput, WidthInput, HeightInput };
+        for (var index = 0; index < inputs.Length; index++)
+        {
+            inputs[index].Text = values[index];
+            inputs[index].IsEnabled = enabled;
+        }
+    }
+
+    private void BoundsInput_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            CommitBoundsInputs();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            UpdateSelectionPanel(refreshAppPicker: false);
+            e.Handled = true;
+        }
+    }
+
+    private void BoundsInput_LostFocus(object sender, RoutedEventArgs e)
+    {
+        CommitBoundsInputs();
+    }
+
+    private void CommitBoundsInputs()
+    {
+        if (_updatingControls || _selectedSlot is not WindowSlot slot || !slot.IsFloating)
+            return;
+
+        var inputs = new[] { LeftInput, TopInput, WidthInput, HeightInput };
+        if (inputs.Any(input => !double.TryParse(input.Text, NumberStyles.Float,
+                CultureInfo.CurrentCulture, out _)) ||
+            !double.TryParse(LeftInput.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var left) ||
+            !double.TryParse(TopInput.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var top) ||
+            !double.TryParse(WidthInput.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var width) ||
+            !double.TryParse(HeightInput.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var height) ||
+            left < 0 || top < 0 || width < 12 || height < 12 ||
+            left + width > 100 || top + height > 100)
+        {
+            UpdateSelectionPanel(refreshAppPicker: false);
+            SetStatus("Enter valid percentages; position and size must fit within the display.");
+            return;
+        }
+
+        slot.Left = left / 100;
+        slot.Top = top / 100;
+        slot.Width = width / 100;
+        slot.Height = height / 100;
+        DrawLayout();
+        SetStatus("Floating window bounds updated.");
     }
 
     private void SelectedAppPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1219,7 +1447,39 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SetStatus(string message) => StatusText.Text = message;
+    private static string SerializeProfile(LayoutProfile profile) => JsonSerializer.Serialize(profile);
+
+    private bool HasUnsavedChanges()
+    {
+        return _currentProfile is not null &&
+               (_unsavedNewProfiles.Contains(_currentProfile) ||
+                !string.Equals(SerializeProfile(_currentProfile), _savedProfileSnapshot, StringComparison.Ordinal) ||
+                !string.Equals(ProfileNameBox.Text.Trim(), _currentProfile.Name, StringComparison.Ordinal));
+    }
+
+    private void UpdateStatusBar()
+    {
+        if (StatusText is null)
+            return;
+
+        var parts = new List<string>();
+        if (_currentProfile is not null)
+            parts.Add($"{_currentProfile.Windows.Count} windows");
+        parts.Add(_loadingApps ? "Refreshing apps..." : $"{_installedApps.Count} apps");
+        parts.Add(HasUnsavedChanges() ? "Unsaved changes" : "Saved");
+        if (!string.IsNullOrWhiteSpace(_statusMessage) && _statusMessage != "Ready")
+            parts.Add(_statusMessage);
+        else if (parts.Count == 0)
+            parts.Add("Ready");
+
+        StatusText.Text = string.Join("  ·  ", parts);
+    }
+
+    private void SetStatus(string message)
+    {
+        _statusMessage = message;
+        UpdateStatusBar();
+    }
 }
 
 public sealed class ProfileStore
@@ -1277,7 +1537,40 @@ public sealed record AppChoice(
     string AppUserModelId,
     string ApplicationId)
 {
+    public ImageSource? IconSource => AppIconCache.Get(ExecutablePath);
+
     public override string ToString() => DisplayName;
+}
+
+internal static class AppIconCache
+{
+    private static readonly Dictionary<string, ImageSource?> Icons = new(StringComparer.OrdinalIgnoreCase);
+
+    public static ImageSource? Get(string executablePath)
+    {
+        if (string.IsNullOrWhiteSpace(executablePath) || !File.Exists(executablePath))
+            return null;
+        if (Icons.TryGetValue(executablePath, out var cached))
+            return cached;
+
+        try
+        {
+            using var icon = System.Drawing.Icon.ExtractAssociatedIcon(executablePath);
+            if (icon is null)
+                return Icons[executablePath] = null;
+
+            var source = Imaging.CreateBitmapSourceFromHIcon(
+                icon.Handle,
+                Int32Rect.Empty,
+                BitmapSizeOptions.FromWidthAndHeight(32, 32));
+            source.Freeze();
+            return Icons[executablePath] = source;
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException or ExternalException)
+        {
+            return Icons[executablePath] = null;
+        }
+    }
 }
 
 public sealed record DisplayChoice(string DeviceName, string DisplayName, int Width, int Height)

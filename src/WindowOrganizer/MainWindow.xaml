@@ -4,10 +4,11 @@
         xmlns:local="clr-namespace:WindowOrganizer"
         xmlns:primitives="clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework"
         Title="Window Organizer" Icon="Assets/window-organizer.ico"
-        Height="760" Width="1220" MinHeight="650" MinWidth="980"
+        Height="760" Width="1366" MinHeight="650" MinWidth="1000"
         WindowStartupLocation="CenterScreen" Background="{DynamicResource AppBackgroundBrush}"
-        Foreground="{DynamicResource PrimaryTextBrush}" FontFamily="Segoe UI Variable"
-        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+        Foreground="{DynamicResource PrimaryTextBrush}" FontFamily="Segoe UI"
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True"
+        PreviewKeyDown="MainWindow_PreviewKeyDown">
     <Window.Resources>
         <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F5F5F5"/>
         <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF"/>
@@ -28,9 +29,14 @@
         <SolidColorBrush x:Key="SlotTitleBrush" Color="#242424"/>
         <SolidColorBrush x:Key="SlotMetaBrush" Color="#616161"/>
         <SolidColorBrush x:Key="StatusBrush" Color="#616161"/>
+
         <DataTemplate x:Key="AppChoiceTemplate" DataType="{x:Type local:AppChoice}">
-            <TextBlock Text="{Binding DisplayName}" Foreground="{DynamicResource PrimaryTextBrush}"
-                       TextTrimming="CharacterEllipsis"/>
+            <StackPanel Orientation="Horizontal">
+                <Image Source="{Binding IconSource}" Width="24" Height="24" Margin="0,0,8,0"
+                       Stretch="Uniform"/>
+                <TextBlock Text="{Binding DisplayName}" Foreground="{DynamicResource PrimaryTextBrush}"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+            </StackPanel>
         </DataTemplate>
 
         <Style TargetType="Button">
@@ -38,9 +44,10 @@
             <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="14,9"/>
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="10,5"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="Normal"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -48,119 +55,80 @@
                         <Border x:Name="ButtonBorder" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="4" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.88"/>
+                                <Setter TargetName="ButtonBorder" Property="Background" Value="{DynamicResource SidebarHoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.74"/>
+                                <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.76"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.42"/>
+                                <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.45"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
-
+        <Style x:Key="PrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
         <Style TargetType="TextBox">
             <Setter Property="Background" Value="{DynamicResource InputBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="11,8"/>
-            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Padding" Value="7,5"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
-
         <Style TargetType="ComboBox">
             <Setter Property="Background" Value="{DynamicResource InputBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="11,8"/>
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ComboBox">
-                        <Grid>
-                            <ToggleButton x:Name="DropDownToggle" Focusable="False" ClickMode="Press"
-                                          IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}}"
-                                          Background="Transparent" BorderThickness="0"
-                                          HorizontalContentAlignment="Stretch">
-                                <Border x:Name="ComboBorder" Background="{TemplateBinding Background}"
-                                        BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                                        CornerRadius="4" Padding="{TemplateBinding Padding}">
-                                    <Grid>
-                                        <ContentPresenter x:Name="SelectionPresenter"
-                                            Content="{TemplateBinding SelectionBoxItem}"
-                                            ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-                                            ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
-                                            VerticalAlignment="Center" HorizontalAlignment="Left"
-                                            Margin="0,0,24,0" RecognizesAccessKey="True"/>
-                                        <TextBlock x:Name="PlaceholderText" Text="Choose an app..."
-                                            Foreground="{DynamicResource SecondaryTextBrush}"
-                                            VerticalAlignment="Center" Visibility="Collapsed"/>
-                                        <TextBlock Text="⌄" FontSize="16" Foreground="{DynamicResource SecondaryTextBrush}"
-                                            HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                    </Grid>
-                                </Border>
-                            </ToggleButton>
-                            <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True"
-                                   Focusable="False" IsOpen="{TemplateBinding IsDropDownOpen}" PopupAnimation="Fade">
-                                <Border Background="{DynamicResource SurfaceBrush}"
-                                        BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
-                                        CornerRadius="4" Margin="0,4,0,0" MaxHeight="320" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
-                                    <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto"
-                                                  HorizontalScrollBarVisibility="Disabled">
-                                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
-                                    </ScrollViewer>
-                                </Border>
-                            </Popup>
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="SelectedIndex" Value="-1">
-                                <Setter TargetName="PlaceholderText" Property="Visibility" Value="Visible"/>
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="ComboBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                <Setter TargetName="ComboBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="ComboBorder" Property="Opacity" Value="0.5"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
+            <Setter Property="Padding" Value="7,4"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="MinHeight" Value="32"/>
         </Style>
-
-        <Style TargetType="ComboBoxItem">
-            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
-            <Setter Property="Padding" Value="12,9"/>
+        <Style TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="9,7"/>
+            <Setter Property="Margin" Value="0,1"/>
+            <Setter Property="Foreground" Value="{DynamicResource SidebarTextBrush}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="ComboBoxItem">
-                        <Border x:Name="ItemBorder" Background="Transparent" Padding="{TemplateBinding Padding}">
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="ItemBorder" Background="Transparent" BorderBrush="Transparent"
+                                BorderThickness="3,0,0,0" Padding="{TemplateBinding Padding}" CornerRadius="3">
                             <ContentPresenter/>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsHighlighted" Value="True">
-                                <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource PreviewSurfaceBrush}"/>
-                            </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource PreviewSurfaceBrush}"/>
+                                <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource SidebarItemBrush}"/>
+                                <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource SidebarHoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
-
         <Style TargetType="primitives:Thumb" x:Key="MoveThumbStyle">
             <Setter Property="Background" Value="{DynamicResource PreviewSurfaceBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
@@ -169,19 +137,16 @@
                     <ControlTemplate TargetType="primitives:Thumb">
                         <Border Background="{TemplateBinding Background}" CornerRadius="2" Padding="7,4">
                             <TextBlock Text="{TemplateBinding Tag}" Foreground="{TemplateBinding Foreground}"
-                                       FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center"
-                                       VerticalAlignment="Center"/>
+                                       FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
-
         <Style TargetType="primitives:Thumb" x:Key="ResizeThumbStyle" BasedOn="{StaticResource MoveThumbStyle}">
-            <Setter Property="Width" Value="70"/>
-            <Setter Property="Height" Value="28"/>
+            <Setter Property="Width" Value="64"/>
+            <Setter Property="Height" Value="26"/>
         </Style>
-
         <Style TargetType="primitives:Thumb" x:Key="TileDividerStyle">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Template">
@@ -192,48 +157,17 @@
                                     Width="2" HorizontalAlignment="Center" VerticalAlignment="Stretch"/>
                         </Grid>
                         <ControlTemplate.Triggers>
-                            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
-                                         Value="Horizontal">
+                            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Value="Horizontal">
                                 <Setter TargetName="DividerLine" Property="Width" Value="Auto"/>
                                 <Setter TargetName="DividerLine" Property="Height" Value="2"/>
                                 <Setter TargetName="DividerLine" Property="HorizontalAlignment" Value="Stretch"/>
                                 <Setter TargetName="DividerLine" Property="VerticalAlignment" Value="Center"/>
                             </DataTrigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="DividerLine" Property="Background"
-                                        Value="{DynamicResource AccentBrush}"/>
+                                <Setter TargetName="DividerLine" Property="Background" Value="{DynamicResource AccentBrush}"/>
                             </Trigger>
                             <Trigger Property="IsDragging" Value="True">
-                                <Setter TargetName="DividerLine" Property="Background"
-                                        Value="{DynamicResource AccentBrush}"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style TargetType="ListBoxItem">
-            <Setter Property="Padding" Value="13,11"/>
-            <Setter Property="Margin" Value="0,3"/>
-            <Setter Property="Foreground" Value="{DynamicResource SidebarTextBrush}"/>
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="ItemBorder" Background="{TemplateBinding Background}"
-                                CornerRadius="4" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource SidebarItemBrush}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource SidebarTextBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource SidebarHoverBrush}"/>
+                                <Setter TargetName="DividerLine" Property="Background" Value="{DynamicResource AccentBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -244,167 +178,226 @@
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="210"/>
+            <ColumnDefinition Width="208"/>
             <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="280"/>
         </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="28"/>
+        </Grid.RowDefinitions>
 
-        <Border Grid.Column="0" Background="{DynamicResource SidebarBrush}"
+        <Border Grid.Column="0" Grid.Row="0" Background="{DynamicResource SidebarBrush}"
                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
-            <DockPanel Margin="16,20">
-                <StackPanel DockPanel.Dock="Top">
-                    <TextBlock Text="Window Organizer" Foreground="{DynamicResource SidebarTextBrush}"
-                               FontSize="17" FontWeight="SemiBold"/>
-                    <TextBlock Text="PROFILES" Foreground="{DynamicResource SidebarMutedBrush}"
-                               FontSize="11" FontWeight="SemiBold" Margin="2,28,0,8"/>
-                </StackPanel>
-                <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-                    <Button x:Name="NewProfileButton" Content="New profile"
-                            Background="{DynamicResource SidebarHoverBrush}"
-                            BorderBrush="{DynamicResource BorderBrush}" Foreground="{DynamicResource SidebarTextBrush}"
-                            HorizontalContentAlignment="Left" Click="NewProfileButton_Click"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                        <Button x:Name="DuplicateProfileButton" Content="Duplicate" Background="Transparent"
-                                BorderBrush="Transparent" Foreground="{DynamicResource SidebarMutedBrush}" Padding="8,6"
-                                Click="DuplicateProfileButton_Click"/>
-                        <Button x:Name="DeleteProfileButton" Content="Delete" Background="Transparent"
-                                BorderBrush="Transparent" Foreground="{DynamicResource SidebarMutedBrush}" Padding="8,6"
-                                Click="DeleteProfileButton_Click"/>
-                    </StackPanel>
-                </StackPanel>
-                <ListBox x:Name="ProfileList" Background="Transparent" BorderThickness="0"
-                         SelectionChanged="ProfileList_SelectionChanged" DisplayMemberPath="Name"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
-            </DockPanel>
-        </Border>
-
-        <Grid Grid.Column="1" Margin="24,18,24,16">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
-
-            <Grid Grid.Row="0" Margin="0,0,0,16">
-                <TextBlock Text="Layout" FontSize="24" FontWeight="SemiBold"
-                           VerticalAlignment="Center"/>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <TextBox x:Name="ProfileNameBox" Width="170" Height="36" Margin="0,0,8,0"
-                             ToolTip="Profile name"/>
-                    <Button x:Name="SaveButton" Content="Save" Height="36" Click="SaveButton_Click"/>
-                </StackPanel>
-            </Grid>
-
-            <WrapPanel Grid.Row="1" Margin="0,0,0,12" VerticalAlignment="Center">
-                <Button x:Name="AddWindowButton" Content="Add tiled window"
-                        Background="{DynamicResource AccentBrush}" BorderBrush="{DynamicResource AccentBrush}"
-                        Foreground="{DynamicResource AccentTextBrush}" Height="36" Margin="0,0,8,0"
-                        Click="AddWindowButton_Click"/>
-                <Button x:Name="AddFloatingButton" Content="Add floating window" Height="36"
-                        Margin="0,0,8,0" Click="AddFloatingButton_Click"/>
-                <Button x:Name="RefreshAppsButton" Content="Refresh apps" Height="36"
-                        Margin="0,0,8,0" Click="RefreshAppsButton_Click"/>
-                <Button x:Name="RemoveWindowButton" Content="Remove selected" Height="36"
-                        Click="RemoveWindowButton_Click"/>
-            </WrapPanel>
-
-            <Grid Grid.Row="2" Margin="0,0,0,12">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="Display" Foreground="{DynamicResource SecondaryTextBrush}"
-                               VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <ComboBox x:Name="DisplayPicker" Width="180" Height="36" DisplayMemberPath="DisplayName"
-                              SelectedValuePath="DeviceName" SelectionChanged="DisplayPicker_SelectionChanged"
-                              Margin="0,0,18,0"/>
-                    <StackPanel x:Name="ThreeLayoutPanel" Orientation="Horizontal" VerticalAlignment="Center"
-                                Visibility="Collapsed">
-                        <TextBlock Text="Three-window split" Foreground="{DynamicResource SecondaryTextBrush}"
-                                   VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <ComboBox x:Name="ThreeSplitPicker" Width="148" Height="36"
-                                  SelectionChanged="ThreeSplitPicker_SelectionChanged">
-                            <ComboBoxItem Content="Stack right" Tag="Right"/>
-                            <ComboBoxItem Content="Stack left" Tag="Left"/>
-                            <ComboBoxItem Content="Stack bottom" Tag="Bottom"/>
-                            <ComboBoxItem Content="Stack top" Tag="Top"/>
-                        </ComboBox>
-                    </StackPanel>
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <TextBlock Text="Theme" Foreground="{DynamicResource SecondaryTextBrush}"
-                               VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <ComboBox x:Name="AppearancePicker" Width="110" Height="36"
-                              SelectionChanged="AppearancePicker_SelectionChanged">
+            <Grid Margin="12,14,10,10">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <DockPanel Grid.Row="0" Margin="4,2,2,10">
+                    <Button x:Name="NewProfileButton" Content="+" Width="30" Height="30" Padding="0"
+                            FontSize="19" ToolTip="Add profile" AutomationProperties.Name="Add profile"
+                            Click="NewProfileButton_Click" DockPanel.Dock="Right"/>
+                    <TextBlock Text="Profiles" FontSize="16" FontWeight="SemiBold"
+                               VerticalAlignment="Center" Foreground="{DynamicResource SidebarTextBrush}"/>
+                </DockPanel>
+                <ListBox x:Name="ProfileList" Grid.Row="1" Background="Transparent" BorderThickness="0"
+                         SelectionChanged="ProfileList_SelectionChanged"
+                         PreviewMouseRightButtonDown="ProfileList_PreviewMouseRightButtonDown"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel LastChildFill="True">
+                                <TextBlock Text="{Binding Windows.Count}" Foreground="{DynamicResource SidebarMutedBrush}"
+                                           FontSize="11" VerticalAlignment="Center" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                            <Setter Property="ContextMenu">
+                                <Setter.Value>
+                                    <ContextMenu>
+                                        <MenuItem Header="Rename" Click="RenameProfileMenuItem_Click"/>
+                                        <MenuItem Header="Duplicate" Click="DuplicateProfileButton_Click"/>
+                                        <Separator/>
+                                        <MenuItem Header="Delete" Click="DeleteProfileButton_Click"/>
+                                    </ContextMenu>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                </ListBox>
+                <StackPanel Grid.Row="2" Margin="3,10,3,0">
+                    <Separator Margin="0,0,0,9"/>
+                    <TextBlock Text="Appearance" Foreground="{DynamicResource SidebarMutedBrush}"
+                               FontSize="12" Margin="2,0,0,5"/>
+                    <ComboBox x:Name="AppearancePicker" SelectionChanged="AppearancePicker_SelectionChanged"
+                              ToolTip="Choose System, Light, or Dark appearance">
                         <ComboBoxItem Content="System" Tag="System"/>
                         <ComboBoxItem Content="Light" Tag="Light"/>
                         <ComboBoxItem Content="Dark" Tag="Dark"/>
                     </ComboBox>
                 </StackPanel>
             </Grid>
+        </Border>
 
-            <Grid Grid.Row="3" Margin="0,0,0,12">
+        <Grid Grid.Column="1" Grid.Row="0" Margin="18,14,14,10">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Grid Grid.Row="0" Margin="0,0,0,12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="260"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Grid Grid.Column="0" Margin="0,0,20,0">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-                    <DockPanel Grid.Row="0" Margin="0,0,0,8" LastChildFill="False">
-                        <TextBlock Text="Screen layout" FontSize="15" FontWeight="SemiBold"/>
-                        <TextBlock x:Name="ScreenSizeText" DockPanel.Dock="Right" FontSize="12"
-                                   Foreground="{DynamicResource SecondaryTextBrush}" Margin="12,0,0,0"/>
-                    </DockPanel>
-                    <Border Grid.Row="1" Background="{DynamicResource PreviewSurfaceBrush}"
-                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" Padding="12">
-                        <Viewbox x:Name="PreviewViewbox" Stretch="Uniform">
-                            <Canvas x:Name="ScreenCanvas" Background="{DynamicResource PreviewScreenBrush}"
-                                    ClipToBounds="True"/>
-                        </Viewbox>
-                    </Border>
-                    <TextBlock Grid.Row="2" Text="Select a region to assign an app; drag shared edges to resize."
-                               Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
-                               Margin="0,8,0,0"/>
-                </Grid>
-
-                <Border Grid.Column="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0"
-                        Padding="18,0,0,0">
-                    <StackPanel>
-                        <TextBlock Text="Selected window" FontSize="15" FontWeight="SemiBold"
-                                   Margin="0,0,0,14"/>
-                        <TextBlock x:Name="SelectionHintText"
-                                   Text="Select a region in the preview to edit its app."
-                                   Foreground="{DynamicResource SecondaryTextBrush}"
-                                   TextWrapping="Wrap" FontSize="13"/>
-                        <StackPanel x:Name="SelectionEditor" Visibility="Collapsed">
-                            <TextBlock x:Name="SelectedSlotLabel" FontSize="14" FontWeight="SemiBold"
-                                       TextWrapping="Wrap" Margin="0,0,0,10"/>
-                            <TextBlock Text="Installed app" Foreground="{DynamicResource SecondaryTextBrush}"
-                                       FontSize="12" Margin="0,0,0,5"/>
-                            <ComboBox x:Name="SelectedAppPicker" Height="40"
-                                      AutomationProperties.Name="Open window"
-                                      SelectionChanged="SelectedAppPicker_SelectionChanged"/>
-                            <TextBlock x:Name="WindowDetailsText" Foreground="{DynamicResource SecondaryTextBrush}"
-                                       FontSize="12" TextWrapping="Wrap" Margin="0,12,0,0"/>
-                            <TextBlock x:Name="FloatingInstructionsText"
-                                       Text="Drag the Move handle to reposition this window. Drag Resize to change its size."
-                                       Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
-                                       TextWrapping="Wrap" Margin="0,12,0,0" Visibility="Collapsed"/>
-                        </StackPanel>
-                    </StackPanel>
-                </Border>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBox x:Name="ProfileNameBox" BorderThickness="0" Background="Transparent"
+                             Padding="0" FontSize="22" FontWeight="SemiBold"
+                             ToolTip="Profile name; press F2 to rename"
+                             KeyDown="ProfileNameBox_KeyDown" TextChanged="ProfileNameBox_TextChanged"/>
+                    <TextBlock Text="Window layout" Foreground="{DynamicResource SecondaryTextBrush}"
+                               FontSize="12" Margin="1,2,0,0"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="SaveButton" Content="Save" Margin="0,0,8,0"
+                            Click="SaveButton_Click"/>
+                    <Button x:Name="ApplyButton" Content="Apply layout" Style="{StaticResource PrimaryButtonStyle}"
+                            Click="ApplyButton_Click" IsDefault="True"/>
+                </StackPanel>
             </Grid>
 
-            <Grid Grid.Row="4" Margin="0,4,0,0">
-                <TextBlock x:Name="StatusText" VerticalAlignment="Center"
-                           Foreground="{DynamicResource StatusBrush}" FontSize="12" Text="Ready"
-                           TextTrimming="CharacterEllipsis" Margin="0,0,170,0"/>
-                <Button x:Name="ApplyButton" Content="Apply layout" Background="{DynamicResource AccentBrush}"
-                        Foreground="{DynamicResource AccentTextBrush}" BorderBrush="{DynamicResource AccentBrush}"
-                        Height="38" Width="142" HorizontalAlignment="Right" Click="ApplyButton_Click"/>
+            <WrapPanel Grid.Row="1" Margin="0,0,0,10">
+                <Button x:Name="AddWindowButton" Content="Add tiled window" Margin="0,0,6,0"
+                        Click="AddWindowButton_Click"/>
+                <Button x:Name="AddFloatingButton" Content="Add floating window" Margin="0,0,6,0"
+                        Click="AddFloatingButton_Click"/>
+                <Button x:Name="RemoveWindowButton" Content="Remove selected" Margin="0,0,6,0"
+                        Click="RemoveWindowButton_Click"/>
+                <Button x:Name="RefreshAppsButton" Content="Refresh apps"
+                        Click="RefreshAppsButton_Click"/>
+            </WrapPanel>
+
+            <Grid Grid.Row="2" Margin="0,0,0,9">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="220"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Display" VerticalAlignment="Center" Margin="0,0,8,0"
+                           Foreground="{DynamicResource SecondaryTextBrush}"/>
+                <ComboBox x:Name="DisplayPicker" Grid.Column="1" DisplayMemberPath="DisplayName"
+                          SelectedValuePath="DeviceName" SelectionChanged="DisplayPicker_SelectionChanged"/>
+                <TextBlock x:Name="ScreenSizeText" Grid.Column="3" VerticalAlignment="Center"
+                           Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
+                           Margin="12,0,0,0"/>
+                <StackPanel x:Name="ThreeLayoutPanel" Grid.Column="2" Orientation="Horizontal"
+                            HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed">
+                    <TextBlock Text="Three-window split" VerticalAlignment="Center" Margin="0,0,7,0"
+                               Foreground="{DynamicResource SecondaryTextBrush}"/>
+                    <ComboBox x:Name="ThreeSplitPicker" Width="125"
+                              SelectionChanged="ThreeSplitPicker_SelectionChanged">
+                        <ComboBoxItem Content="Stack right" Tag="Right"/>
+                        <ComboBoxItem Content="Stack left" Tag="Left"/>
+                        <ComboBoxItem Content="Stack bottom" Tag="Bottom"/>
+                        <ComboBoxItem Content="Stack top" Tag="Top"/>
+                    </ComboBox>
+                </StackPanel>
+            </Grid>
+
+            <Grid Grid.Row="3">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <TextBlock Grid.Row="0" Text="Screen layout" FontSize="15" FontWeight="SemiBold"
+                           Margin="0,0,0,7"/>
+                <Border Grid.Row="1" Background="{DynamicResource PreviewSurfaceBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" Padding="9">
+                    <Viewbox x:Name="PreviewViewbox" Stretch="Uniform">
+                        <Canvas x:Name="ScreenCanvas" Background="{DynamicResource PreviewScreenBrush}"
+                                ClipToBounds="True"/>
+                    </Viewbox>
+                </Border>
+                <TextBlock Grid.Row="2" Text="Select a region to assign an app. Drag shared edges to resize."
+                           Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
+                           Margin="1,7,0,0"/>
             </Grid>
         </Grid>
+
+        <Border Grid.Column="2" Grid.Row="0" Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0">
+            <Grid Margin="14,17,14,12">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <TextBlock Text="Selected window" FontSize="16" FontWeight="SemiBold"
+                           Margin="0,0,0,16"/>
+                <Grid Grid.Row="1">
+                    <TextBlock x:Name="SelectionHintText" Text="Select a window to edit its properties."
+                               Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap"
+                               FontSize="13" VerticalAlignment="Top"/>
+                    <StackPanel x:Name="SelectionEditor" Visibility="Collapsed">
+                        <TextBlock x:Name="SelectedSlotLabel" FontSize="14" FontWeight="SemiBold"
+                                   TextWrapping="Wrap" Margin="0,0,0,12"/>
+                        <TextBlock Text="Application" Foreground="{DynamicResource SecondaryTextBrush}"
+                                   FontSize="12" Margin="0,0,0,5"/>
+                        <ComboBox x:Name="SelectedAppPicker" IsEditable="True" IsTextSearchEnabled="True"
+                                  StaysOpenOnEdit="True" Height="34"
+                                  AutomationProperties.Name="Installed application"
+                                  SelectionChanged="SelectedAppPicker_SelectionChanged"/>
+                        <TextBlock x:Name="WindowDetailsText" Foreground="{DynamicResource SecondaryTextBrush}"
+                                   FontSize="12" TextWrapping="Wrap" Margin="0,9,0,14"/>
+                        <TextBlock Text="Position and size" FontSize="13" FontWeight="SemiBold"
+                                   Margin="0,0,0,8"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="Left (%)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                            <TextBlock Grid.Column="1" Text="Top (%)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                            <TextBox x:Name="LeftInput" Grid.Row="1" Margin="0,3,6,8"
+                                     LostFocus="BoundsInput_LostFocus" KeyDown="BoundsInput_KeyDown"/>
+                            <TextBox x:Name="TopInput" Grid.Row="1" Grid.Column="1" Margin="0,3,0,8"
+                                     LostFocus="BoundsInput_LostFocus" KeyDown="BoundsInput_KeyDown"/>
+                            <TextBlock Grid.Row="2" Text="Width (%)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                            <TextBlock Grid.Row="2" Grid.Column="1" Text="Height (%)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                            <TextBox x:Name="WidthInput" Grid.Row="3" Margin="0,3,6,8"
+                                     LostFocus="BoundsInput_LostFocus" KeyDown="BoundsInput_KeyDown"/>
+                            <TextBox x:Name="HeightInput" Grid.Row="3" Grid.Column="1" Margin="0,3,0,8"
+                                     LostFocus="BoundsInput_LostFocus" KeyDown="BoundsInput_KeyDown"/>
+                        </Grid>
+                        <TextBlock x:Name="FloatingInstructionsText"
+                                   Text="For tiled regions, drag a shared edge to resize. Move or resize floating windows in the preview."
+                                   Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
+                                   TextWrapping="Wrap" Margin="0,7,0,0" Visibility="Collapsed"/>
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <Border Grid.Column="0" Grid.ColumnSpan="3" Grid.Row="1"
+                Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,1,0,0" Padding="12,3">
+            <TextBlock x:Name="StatusText" VerticalAlignment="Center"
+                       Foreground="{DynamicResource StatusBrush}" FontSize="11"
+                       Text="Ready" TextTrimming="CharacterEllipsis"/>
+        </Border>
     </Grid>
 </Window>
