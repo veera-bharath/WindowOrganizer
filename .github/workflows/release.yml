@@ -1,0 +1,74 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source and tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Validate release version
+        id: version
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          if ($version -notmatch '^\d+\.\d+\.\d+$') {
+            throw "VERSION must contain a semantic version in MAJOR.MINOR.PATCH form; found '$version'."
+          }
+
+          $tag = "v$version"
+          if (git tag --list $tag) {
+            throw "Release tag $tag already exists. Bump VERSION before merging another release to main."
+          }
+
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+
+      - name: Build application and setup
+        shell: cmd
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: call publish.bat
+
+      - name: Verify setup artifact
+        shell: pwsh
+        run: |
+          $setup = Join-Path $PWD 'publish\WindowOrganizerSetup.exe'
+          if (-not (Test-Path $setup)) {
+            throw "Expected setup artifact was not created: $setup"
+          }
+
+      - name: Create GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh release create $env:RELEASE_TAG `
+            'publish\WindowOrganizerSetup.exe' `
+            --title "Window Organizer $env:RELEASE_TAG" `
+            --generate-notes `
+            --latest

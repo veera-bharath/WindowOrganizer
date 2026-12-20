@@ -1,4 +1,6 @@
+#ifndef AppVersion
 #define AppVersion "1.0.0"
+#endif
 #define PublishDir AddBackslash(SourcePath) + "publish"
 #define AppIcon AddBackslash(SourcePath) + "src\WindowOrganizer\Assets\window-organizer.ico"
 

@@ -2,6 +2,7 @@
 setlocal
 set "PROJECT_DIR=%~dp0"
 set "PUBLISH_DIR=%PROJECT_DIR%publish"
+if not defined APP_VERSION if exist "%PROJECT_DIR%VERSION" set /p APP_VERSION=<"%PROJECT_DIR%VERSION"
 if not defined ISCC set "ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
 if not exist "%ISCC%" set "ISCC=%ProgramFiles%\Inno Setup 6\ISCC.exe"
 if not exist "%ISCC%" set "ISCC=%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe"
@@ -22,7 +23,11 @@ if not exist "%ISCC%" (
     exit /b 1
 )
 
-"%ISCC%" /Qp "%PROJECT_DIR%WindowOrganizer.iss"
+if defined APP_VERSION (
+    "%ISCC%" /Qp /DAppVersion=%APP_VERSION% "%PROJECT_DIR%WindowOrganizer.iss"
+) else (
+    "%ISCC%" /Qp "%PROJECT_DIR%WindowOrganizer.iss"
+)
 if errorlevel 1 exit /b 1
 
 if exist "%PUBLISH_DIR%\windows-organizer.dll" del /Q "%PUBLISH_DIR%\windows-organizer.dll"

@@ -14,6 +14,10 @@ Window Organizer is a native Windows desktop app for saving and applying app-win
 - Install Inno Setup 6, then run `publish.bat` to build the self-contained Windows x64 app and `publish\WindowOrganizerSetup.exe`. The installer lets you choose the install folder, adds Start menu shortcuts, and makes `windows-organizer.exe` available on the current user's `PATH`. If Inno Setup is installed elsewhere, set the `ISCC` environment variable to its compiler path.
 - The app can also be run directly from `publish\windows-organizer.exe`.
 
+## Releases
+
+Releases are built automatically when changes reach `main`. Before merging a release to `main`, update `VERSION` using semantic versioning (`MAJOR.MINOR.PATCH`). The workflow builds the Windows x64 installer, creates the matching `v<VERSION>` tag and GitHub release, and attaches `WindowOrganizerSetup.exe`. A release fails clearly if its version tag already exists; bump `VERSION` for the next release.
+
 ## Command line
 
 Apply a saved profile without opening the layout editor:
@@ -30,8 +34,8 @@ Profiles and appearance settings are saved in `%LOCALAPPDATA%\WindowOrganizer`, 
 
 ## Layout editor
 
-- Add one to four tiled windows. The preview fills the display, splits into left/right halves, stacks a third window on a selectable side, and uses four quadrants for the fourth.
-- Add one floating window at any time, independently of the tiled window count. Use its labeled Move and Resize handles.
+- Add one to four tiled windows, plus up to four floating windows. Floating regions are staggered when added and can be assigned a layer; Layer 1 is frontmost.
+- Drag a floating window's title bar to move it and use any corner to resize it. The selected floating region temporarily comes to the front in the editor.
 - Select a preview region, then choose an installed app by name in the side panel. The catalog combines Windows app registrations, Start Menu shortcuts, and installed desktop-app entries.
 - Applying a profile arranges matching open windows and skips apps that do not currently have an available open window; it does not launch apps.
 - Drag shared tile boundaries to resize the regions. Two-, three-, and four-window layouts retain their custom proportions in the profile.
