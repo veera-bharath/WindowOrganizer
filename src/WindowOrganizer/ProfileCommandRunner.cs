@@ -106,7 +106,8 @@ internal static class ProfileCommandRunner
             var runningWindows = WindowPositioner.GetOpenWindows();
             var results = new List<PlacementResult>();
             foreach (var slot in profile.Windows.Where(window => !window.IsFloating)
-                         .Concat(profile.Windows.Where(window => window.IsFloating)))
+                         .Concat(profile.Windows.Where(window => window.IsFloating)
+                             .OrderByDescending(window => Math.Clamp(window.Layer, 1, 4))))
             {
                 if (!IsValidBounds(slot))
                     return new ProfileCommandResult(2, $"Profile '{profile.Name}' contains invalid window bounds.");

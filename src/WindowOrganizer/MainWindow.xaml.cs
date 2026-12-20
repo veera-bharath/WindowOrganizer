@@ -40,6 +40,7 @@ public partial class MainWindow : Window
     private WindowSlot? _selectedSlot;
     private bool _updatingControls;
     private bool _updatingRegionPicker;
+    private bool _updatingLayerPicker;
     private bool _loadingApps;
     private string _appearanceMode = "System";
     private string _statusMessage = "Ready";
@@ -231,7 +232,12 @@ public partial class MainWindow : Window
                     foreach (var profile in store.Profiles)
                     {
                         if (profile.Windows.Count == 5 && profile.Windows.All(window => !window.IsFloating))
+                        {
                             profile.Windows[^1].IsFloating = true;
+                            profile.Windows[^1].Layer = 1;
+                        }
+                        foreach (var floatingWindow in profile.Windows.Where(window => window.IsFloating))
+                            floatingWindow.Layer = Math.Clamp(floatingWindow.Layer, 1, 4);
                         _profiles.Add(profile);
                     }
                 }
@@ -370,13 +376,6 @@ public partial class MainWindow : Window
         _selectedSlot = null;
         _updatingControls = true;
         ProfileNameBox.Text = profile.Name;
-        ThreeSplitPicker.SelectedIndex = profile.ThreeSplitSide switch
-        {
-            "Left" => 1,
-            "Bottom" => 2,
-            "Top" => 3,
-            _ => 0
-        };
         DisplayPicker.SelectedValue = profile.DisplayDeviceName;
         _updatingControls = false;
         LoadDisplays();
@@ -398,6 +397,7 @@ public partial class MainWindow : Window
 
         profile.Name = savedProfile.Name;
         profile.ThreeSplitSide = savedProfile.ThreeSplitSide;
+        profile.FourSplitPreset = savedProfile.FourSplitPreset;
         profile.DisplayDeviceName = savedProfile.DisplayDeviceName;
         profile.Windows.Clear();
         foreach (var window in savedProfile.Windows)
@@ -411,9 +411,9 @@ public partial class MainWindow : Window
         if (_currentProfile is null)
             return;
         var tiledCount = _currentProfile.Windows.Count(window => !window.IsFloating);
-        if (tiledCount >= 4 || _currentProfile.Windows.Count >= 5)
+        if (tiledCount >= 4 || _currentProfile.Windows.Count >= 8)
         {
-            SetStatus("A profile supports up to four tiled windows and one floating window.");
+            SetStatus("A profile supports up to four tiled windows and four floating windows.");
             return;
         }
 
@@ -429,29 +429,26 @@ public partial class MainWindow : Window
     {
         if (_currentProfile is null)
             return;
-        if (_currentProfile.Windows.Any(window => window.IsFloating))
+        var floatingCount = _currentProfile.Windows.Count(window => window.IsFloating);
+        if (floatingCount >= 4 || _currentProfile.Windows.Count >= 8)
         {
-            SetStatus("This profile already has a floating window.");
-            return;
-        }
-        if (_currentProfile.Windows.Count >= 5)
-        {
-            SetStatus("A profile supports up to four tiled windows and one floating window.");
+            SetStatus("A profile supports up to four tiled windows and four floating windows.");
             return;
         }
 
         var slot = new WindowSlot
         {
             IsFloating = true,
-            Left = 0.3,
-            Top = 0.26,
+            Layer = floatingCount + 1,
+            Left = 0.18 + (floatingCount * 0.1),
+            Top = 0.16 + (floatingCount * 0.08),
             Width = 0.4,
             Height = 0.48
         };
         _currentProfile.Windows.Add(slot);
         _selectedSlot = slot;
         DrawLayout();
-        SetStatus("Floating window added. Use its Move and resize handles.");
+        SetStatus($"Floating window added on Layer {slot.Layer}. Use its Move and resize handles.");
     }
 
     private void RemoveWindowButton_Click(object sender, RoutedEventArgs e)
@@ -585,6 +582,7 @@ public partial class MainWindow : Window
         {
             Name = GetUniqueName($"{_currentProfile.Name} Copy"),
             ThreeSplitSide = _currentProfile.ThreeSplitSide,
+            FourSplitPreset = _currentProfile.FourSplitPreset,
             DisplayDeviceName = _currentProfile.DisplayDeviceName,
             Windows = new ObservableCollection<WindowSlot>(
                 _currentProfile.Windows.Select(slot => slot.Copy()))
@@ -658,7 +656,8 @@ public partial class MainWindow : Window
         var runningWindows = WindowPositioner.GetOpenWindows();
         var results = new List<PlacementResult>();
         var windows = _currentProfile!.Windows.Where(window => !window.IsFloating)
-            .Concat(_currentProfile.Windows.Where(window => window.IsFloating))
+            .Concat(_currentProfile.Windows.Where(window => window.IsFloating)
+                .OrderByDescending(window => Math.Clamp(window.Layer, 1, 4)))
             .ToList();
         foreach (var slot in windows)
         {
@@ -683,17 +682,42 @@ public partial class MainWindow : Window
             SetStatus($"Applied '{_currentProfile.Name}' to {placed} window(s); skipped {skipped} without an available open window.");
     }
 
-    private void ThreeSplitPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void QuickLayoutPreset_Click(object sender, RoutedEventArgs e)
     {
-        if (_updatingControls || _currentProfile is null ||
-            ThreeSplitPicker.SelectedItem is not ComboBoxItem item ||
-            item.Tag is not string side)
+        if (_currentProfile is null || sender is not System.Windows.Controls.Button { Tag: string preset })
             return;
 
-        _currentProfile.ThreeSplitSide = side;
+        var tiledCount = _currentProfile.Windows.Count(window => !window.IsFloating);
+        if (tiledCount == 3)
+            _currentProfile.ThreeSplitSide = preset;
+        else if (tiledCount == 4)
+            _currentProfile.FourSplitPreset = preset;
+        else
+            return;
+
+        InitializeTiledLayout(_currentProfile);
+        DrawLayout();
+        SetStatus($"{tiledCount}-window arrangement updated. Save the profile to keep the change.");
+    }
+
+    private void LegacyThreePresetMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentProfile is null || sender is not System.Windows.Controls.MenuItem { Tag: string preset })
+            return;
+
+        _currentProfile.ThreeSplitSide = preset;
         InitializeTiledLayout(_currentProfile);
         DrawLayout();
         SetStatus("Three-window arrangement updated. Save the profile to keep the change.");
+    }
+
+    private void ThreeMorePresetsButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button { ContextMenu: { } menu })
+        {
+            menu.PlacementTarget = (UIElement)sender;
+            menu.IsOpen = true;
+        }
     }
 
     private void DisplayPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -741,8 +765,6 @@ public partial class MainWindow : Window
         ProfileList.Items.Refresh();
         if (DisplayPicker.SelectedItem is DisplayChoice display)
             _currentProfile.DisplayDeviceName = display.DeviceName;
-        if (ThreeSplitPicker.SelectedItem is ComboBoxItem sideItem && sideItem.Tag is string side)
-            _currentProfile.ThreeSplitSide = side;
         return true;
     }
 
@@ -785,7 +807,9 @@ public partial class MainWindow : Window
             card.Height = Math.Max(1, canvasHeight * bounds.Height);
             Canvas.SetLeft(card, Math.Clamp(canvasWidth * bounds.Left, 0, canvasWidth - card.Width));
             Canvas.SetTop(card, Math.Clamp(canvasHeight * bounds.Top, 0, canvasHeight - card.Height));
-            Panel.SetZIndex(card, isFloating ? 10 : index);
+            Panel.SetZIndex(card, isFloating
+                ? (ReferenceEquals(slot, _selectedSlot) ? 1000 : 100 + (5 - Math.Clamp(slot.Layer, 1, 4)))
+                : index);
             ScreenCanvas.Children.Add(card);
             if (!isFloating)
                 tileCards.Add(slot, card);
@@ -808,16 +832,50 @@ public partial class MainWindow : Window
         }
 
         var tiledCount = _currentProfile.Windows.Count(window => !window.IsFloating);
-        ThreeLayoutPanel.Visibility = tiledCount == 3
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        ThreePresetPanel.Visibility = tiledCount == 3 ? Visibility.Visible : Visibility.Collapsed;
+        FourPresetPanel.Visibility = tiledCount == 4 ? Visibility.Visible : Visibility.Collapsed;
+        UpdateQuickLayoutPresetSelection(tiledCount);
         RemoveWindowButton.IsEnabled = _selectedSlot is not null &&
                                        _currentProfile.Windows.Contains(_selectedSlot);
-        AddWindowButton.IsEnabled = tiledCount < 4 && _currentProfile.Windows.Count < 5;
-        AddFloatingButton.IsEnabled = !_currentProfile.Windows.Any(window => window.IsFloating) &&
-                                      _currentProfile.Windows.Count < 5;
+        AddWindowButton.IsEnabled = tiledCount < 4 && _currentProfile.Windows.Count < 8;
+        AddFloatingButton.IsEnabled =
+            _currentProfile.Windows.Count(window => window.IsFloating) < 4 &&
+            _currentProfile.Windows.Count < 8;
         UpdateSelectionPanel();
         UpdateStatusBar();
+    }
+
+    private void UpdateQuickLayoutPresetSelection(int tiledCount)
+    {
+        var selectedPreset = tiledCount switch
+        {
+            3 => _currentProfile?.ThreeSplitSide,
+            4 => _currentProfile?.FourSplitPreset,
+            _ => null
+        };
+        System.Windows.Controls.Button[] presetButtons =
+        [
+            ThreeRightPresetButton,
+            ThreeLeftPresetButton,
+            ThreeColumnsPresetButton,
+            FourGridPresetButton,
+            FourCenterPresetButton,
+            FourLeftPresetButton,
+            FourRightPresetButton
+        ];
+
+        foreach (var button in presetButtons)
+        {
+            var isSelected = Equals(button.Tag, selectedPreset);
+            button.BorderBrush = (Brush)Resources[isSelected ? "AccentBrush" : "BorderBrush"];
+            button.BorderThickness = new Thickness(isSelected ? 2 : 1);
+            button.Background = (Brush)Resources[isSelected ? "WindowSlotSelectedBrush" : "SurfaceBrush"];
+        }
+
+        var legacyPresetSelected = tiledCount == 3 && selectedPreset is "Top" or "Bottom";
+        ThreeMorePresetsButton.BorderBrush = (Brush)Resources[legacyPresetSelected ? "AccentBrush" : "BorderBrush"];
+        ThreeMorePresetsButton.BorderThickness = new Thickness(legacyPresetSelected ? 2 : 1);
+        ThreeMorePresetsButton.Background = (Brush)Resources[legacyPresetSelected ? "WindowSlotSelectedBrush" : "SurfaceBrush"];
     }
 
     private void AddTileDividers(IReadOnlyDictionary<WindowSlot, Border> tileCards)
@@ -1037,6 +1095,37 @@ public partial class MainWindow : Window
         {
             SelectSlot(slot, border);
         };
+        border.AllowDrop = true;
+        border.DragEnter += (_, e) =>
+        {
+            if (!HasAppDragData(e))
+                return;
+            if (!ReferenceEquals(e.Data.GetData(typeof(WindowSlot)), slot))
+                SetSlotDropHighlight(border, true);
+            e.Effects = System.Windows.DragDropEffects.Move;
+            e.Handled = true;
+        };
+        border.DragOver += (_, e) =>
+        {
+            e.Effects = HasAppDragData(e)
+                ? System.Windows.DragDropEffects.Move
+                : System.Windows.DragDropEffects.None;
+            e.Handled = true;
+        };
+        border.DragLeave += (_, _) => SetSlotDropHighlight(border, false);
+        border.Drop += (_, e) =>
+        {
+            if (e.Data.GetData(typeof(WindowSlot)) is not WindowSlot sourceSlot ||
+                ReferenceEquals(sourceSlot, slot))
+                return;
+
+            SwapAppAssignments(sourceSlot, slot);
+            _selectedSlot = slot;
+            DrawLayout();
+            SetStatus("Applications swapped. Save the profile to keep the change.");
+            e.Effects = System.Windows.DragDropEffects.Move;
+            e.Handled = true;
+        };
 
         var grid = new Grid();
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -1080,16 +1169,14 @@ public partial class MainWindow : Window
         {
             var move = new Thumb
             {
-                Tag = "Move",
-                Width = 62,
-                Height = 26,
+                Tag = header,
                 Cursor = Cursors.SizeAll,
-                ToolTip = "Drag to move this floating window",
-                Style = (Style)Resources["MoveThumbStyle"]
+                ToolTip = "Drag anywhere on this title bar to move the floating window",
+                Style = (Style)Resources["FloatingTitleThumbStyle"]
             };
             AutomationProperties.SetName(move, "Move floating window");
-            Grid.SetColumn(move, 2);
-            header.Children.Add(move);
+            Grid.SetRow(move, 0);
+            grid.Children.Add(move);
             var moveStart = new System.Windows.Point();
             var initialLeft = slot.Left;
             var initialTop = slot.Top;
@@ -1109,53 +1196,11 @@ public partial class MainWindow : Window
                     0, 1 - slot.Height);
                 UpdateTileCardPositions();
             };
-
-            var resize = new Thumb
-            {
-                Tag = "Resize",
-                Cursor = Cursors.SizeNWSE,
-                ToolTip = "Drag to resize this floating window",
-                Style = (Style)Resources["ResizeThumbStyle"]
-            };
-            AutomationProperties.SetName(resize, "Resize floating window");
-            var resizeStart = new System.Windows.Point();
-            var initialWidth = slot.Width;
-            var initialHeight = slot.Height;
-            resize.DragStarted += (_, _) =>
-            {
-                SelectSlot(slot, border);
-                resizeStart = Mouse.GetPosition(ScreenCanvas);
-                initialWidth = slot.Width;
-                initialHeight = slot.Height;
-            };
-            resize.DragDelta += (_, _) =>
-            {
-                var pointer = Mouse.GetPosition(ScreenCanvas);
-                slot.Width = Math.Clamp(initialWidth + (pointer.X - resizeStart.X) / ScreenCanvas.Width,
-                    0.12, 1 - slot.Left);
-                slot.Height = Math.Clamp(initialHeight + (pointer.Y - resizeStart.Y) / ScreenCanvas.Height,
-                    0.12, 1 - slot.Top);
-                UpdateTileCardPositions();
-            };
-            var footer = new Grid();
-            footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            footer.Children.Add(new TextBlock
-            {
-                Text = FormatBounds(bounds),
-                FontSize = 11,
-                Foreground = (Brush)Resources["SlotMetaBrush"],
-                VerticalAlignment = VerticalAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                Tag = "Bounds"
-            });
-            Grid.SetColumn(resize, 1);
-            footer.Children.Add(resize);
-            Grid.SetRow(footer, 2);
-            grid.Children.Add(footer);
         }
-
-        grid.Children.Add(header);
+        else
+        {
+            grid.Children.Add(header);
+        }
         var appName = new TextBlock
         {
             Text = GetWindowDisplayName(slot),
@@ -1169,7 +1214,26 @@ public partial class MainWindow : Window
         var appContent = new StackPanel
         {
             HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center
+            VerticalAlignment = VerticalAlignment.Center,
+            Cursor = Cursors.Hand,
+            ToolTip = "Drag this app onto another window to swap assignments."
+        };
+        System.Windows.Automation.AutomationProperties.SetHelpText(
+            appContent, "Drag this app onto another window to swap app assignments.");
+        var dragStart = new System.Windows.Point();
+        appContent.PreviewMouseLeftButtonDown += (_, e) => dragStart = e.GetPosition(appContent);
+        appContent.PreviewMouseMove += (_, e) =>
+        {
+            if (e.LeftButton != MouseButtonState.Pressed)
+                return;
+
+            var position = e.GetPosition(appContent);
+            if (Math.Abs(position.X - dragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                Math.Abs(position.Y - dragStart.Y) < SystemParameters.MinimumVerticalDragDistance)
+                return;
+
+            var data = new System.Windows.DataObject(typeof(WindowSlot), slot);
+            System.Windows.DragDrop.DoDragDrop(appContent, data, System.Windows.DragDropEffects.Move);
         };
         var appChoice = FindSavedAppChoice(slot, _installedApps);
         if (appChoice?.IconSource is { } icon)
@@ -1186,23 +1250,165 @@ public partial class MainWindow : Window
         appContent.Children.Add(appName);
         Grid.SetRow(appContent, 1);
         grid.Children.Add(appContent);
-        if (!isFloating)
+        var dimensions = new TextBlock
         {
-            var dimensions = new TextBlock
-            {
-                Text = FormatBounds(bounds),
-                FontSize = 12,
-                Foreground = (Brush)Resources["SlotMetaBrush"],
-                Margin = new Thickness(0, 8, 0, 0),
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                Tag = "Bounds"
-            };
-            Grid.SetRow(dimensions, 2);
-            grid.Children.Add(dimensions);
+            Text = FormatBounds(bounds),
+            FontSize = 12,
+            Foreground = (Brush)Resources["SlotMetaBrush"],
+            Margin = isFloating ? new Thickness(0) : new Thickness(0, 8, 0, 0),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Tag = "Bounds"
+        };
+        Grid.SetRow(dimensions, 2);
+        grid.Children.Add(dimensions);
+
+        if (isFloating)
+        {
+            AddFloatingResizeHandle(grid, slot, border, ResizeCorner.TopLeft,
+                System.Windows.HorizontalAlignment.Left, VerticalAlignment.Top, Cursors.SizeNWSE);
+            AddFloatingResizeHandle(grid, slot, border, ResizeCorner.TopRight,
+                System.Windows.HorizontalAlignment.Right, VerticalAlignment.Top, Cursors.SizeNESW);
+            AddFloatingResizeHandle(grid, slot, border, ResizeCorner.BottomLeft,
+                System.Windows.HorizontalAlignment.Left, VerticalAlignment.Bottom, Cursors.SizeNESW);
+            AddFloatingResizeHandle(grid, slot, border, ResizeCorner.BottomRight,
+                System.Windows.HorizontalAlignment.Right, VerticalAlignment.Bottom, Cursors.SizeNWSE);
         }
 
         border.Child = grid;
         return border;
+    }
+
+    private void AddFloatingResizeHandle(
+        Grid grid,
+        WindowSlot slot,
+        Border card,
+        ResizeCorner corner,
+        System.Windows.HorizontalAlignment horizontalAlignment,
+        VerticalAlignment verticalAlignment,
+        System.Windows.Input.Cursor cursor)
+    {
+        var handle = new Thumb
+        {
+            Cursor = cursor,
+            ToolTip = $"Drag the {corner.ToString().ToLowerInvariant()} corner to resize",
+            Style = (Style)Resources["ResizeCornerThumbStyle"],
+            HorizontalAlignment = horizontalAlignment,
+            VerticalAlignment = verticalAlignment,
+            Margin = new Thickness(-10)
+        };
+        AutomationProperties.SetName(handle, $"Resize floating window from {corner} corner");
+        Grid.SetRowSpan(handle, 3);
+        grid.Children.Add(handle);
+
+        var start = new System.Windows.Point();
+        var initialLeft = slot.Left;
+        var initialTop = slot.Top;
+        var initialWidth = slot.Width;
+        var initialHeight = slot.Height;
+        handle.DragStarted += (_, _) =>
+        {
+            SelectSlot(slot, card);
+            start = Mouse.GetPosition(ScreenCanvas);
+            initialLeft = slot.Left;
+            initialTop = slot.Top;
+            initialWidth = slot.Width;
+            initialHeight = slot.Height;
+        };
+        handle.DragDelta += (_, _) =>
+        {
+            var pointer = Mouse.GetPosition(ScreenCanvas);
+            var deltaX = (pointer.X - start.X) / ScreenCanvas.Width;
+            var deltaY = (pointer.Y - start.Y) / ScreenCanvas.Height;
+            ResizeFloatingSlot(slot, corner, initialLeft, initialTop, initialWidth, initialHeight, deltaX, deltaY);
+            UpdateTileCardPositions();
+        };
+    }
+
+    private static void ResizeFloatingSlot(
+        WindowSlot slot,
+        ResizeCorner corner,
+        double initialLeft,
+        double initialTop,
+        double initialWidth,
+        double initialHeight,
+        double deltaX,
+        double deltaY)
+    {
+        const double minimumSize = 0.12;
+        var initialRight = initialLeft + initialWidth;
+        var initialBottom = initialTop + initialHeight;
+
+        if (corner is ResizeCorner.TopLeft or ResizeCorner.BottomLeft)
+        {
+            slot.Left = Math.Clamp(initialLeft + deltaX, 0, initialRight - minimumSize);
+            slot.Width = initialRight - slot.Left;
+        }
+        else
+        {
+            var right = Math.Clamp(initialRight + deltaX, initialLeft + minimumSize, 1);
+            slot.Left = initialLeft;
+            slot.Width = right - initialLeft;
+        }
+
+        if (corner is ResizeCorner.TopLeft or ResizeCorner.TopRight)
+        {
+            slot.Top = Math.Clamp(initialTop + deltaY, 0, initialBottom - minimumSize);
+            slot.Height = initialBottom - slot.Top;
+        }
+        else
+        {
+            var bottom = Math.Clamp(initialBottom + deltaY, initialTop + minimumSize, 1);
+            slot.Top = initialTop;
+            slot.Height = bottom - initialTop;
+        }
+    }
+
+    private static bool HasAppDragData(System.Windows.DragEventArgs e)
+    {
+        return e.Data.GetDataPresent(typeof(WindowSlot));
+    }
+
+    private void ScreenCanvas_DragOver(object sender, System.Windows.DragEventArgs e)
+    {
+        e.Effects = HasAppDragData(e)
+            ? System.Windows.DragDropEffects.Move
+            : System.Windows.DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void ScreenCanvas_Drop(object sender, System.Windows.DragEventArgs e)
+    {
+        if (HasAppDragData(e))
+        {
+            e.Effects = System.Windows.DragDropEffects.Move;
+            e.Handled = true;
+        }
+    }
+
+    private void SetSlotDropHighlight(Border card, bool isHighlighted)
+    {
+        if (isHighlighted)
+        {
+            card.BorderBrush = (Brush)Resources["AccentBrush"];
+            card.BorderThickness = new Thickness(2);
+            card.Background = (Brush)Resources["WindowSlotSelectedBrush"];
+            return;
+        }
+
+        var isSelected = ReferenceEquals(card.Tag, _selectedSlot);
+        card.BorderBrush = (Brush)Resources[isSelected ? "AccentBrush" : "BorderBrush"];
+        card.BorderThickness = new Thickness(isSelected ? 2 : 1);
+        card.Background = (Brush)Resources[isSelected ? "WindowSlotSelectedBrush" : "WindowSlotBrush"];
+    }
+
+    private static void SwapAppAssignments(WindowSlot first, WindowSlot second)
+    {
+        (first.ApplicationName, second.ApplicationName) = (second.ApplicationName, first.ApplicationName);
+        (first.ApplicationId, second.ApplicationId) = (second.ApplicationId, first.ApplicationId);
+        (first.AppUserModelId, second.AppUserModelId) = (second.AppUserModelId, first.AppUserModelId);
+        (first.ExecutablePath, second.ExecutablePath) = (second.ExecutablePath, first.ExecutablePath);
+        (first.ProcessName, second.ProcessName) = (second.ProcessName, first.ProcessName);
+        (first.WindowTitle, second.WindowTitle) = (second.WindowTitle, first.WindowTitle);
     }
 
     private void SelectSlot(WindowSlot slot, Border? selectedCard = null)
@@ -1224,14 +1430,84 @@ public partial class MainWindow : Window
                     badgeText.Foreground = (Brush)Resources[isSelected ? "AccentTextBrush" : "SlotTitleBrush"];
             }
         }
+        UpdateFloatingCardZOrder();
         RemoveWindowButton.IsEnabled = true;
         UpdateSelectionPanel();
+    }
+
+    private void LayoutPreviewFrame_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        var element = e.OriginalSource as DependencyObject;
+        while (element is not null)
+        {
+            if (element is Border { Tag: WindowSlot } || element is Thumb)
+                return;
+            element = VisualTreeHelper.GetParent(element);
+        }
+
+        if (_selectedSlot is null)
+            return;
+
+        _selectedSlot = null;
+        UpdateFloatingCardZOrder();
+        foreach (var card in ScreenCanvas.Children.OfType<Border>().Where(card => card.Tag is WindowSlot))
+        {
+            card.BorderBrush = (Brush)Resources["BorderBrush"];
+            card.Background = (Brush)Resources["WindowSlotBrush"];
+            card.BorderThickness = new Thickness(1);
+            if (card.Child is Grid cardGrid &&
+                cardGrid.Children.OfType<Border>().FirstOrDefault(child => Equals(child.Tag, "RegionBadge")) is { } badge)
+            {
+                badge.Background = (Brush)Resources["PreviewSurfaceBrush"];
+                if (badge.Child is TextBlock badgeText)
+                    badgeText.Foreground = (Brush)Resources["SlotTitleBrush"];
+            }
+        }
+
+        RemoveWindowButton.IsEnabled = false;
+        UpdateSelectionPanel();
+        UpdateStatusBar();
+    }
+
+    private void UpdateFloatingCardZOrder()
+    {
+        foreach (var card in ScreenCanvas.Children.OfType<Border>())
+        {
+            if (card.Tag is not WindowSlot { IsFloating: true } slot)
+                continue;
+
+            Panel.SetZIndex(card, ReferenceEquals(slot, _selectedSlot)
+                ? 1000
+                : 100 + (5 - Math.Clamp(slot.Layer, 1, 4)));
+        }
     }
 
     private void RegionPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_updatingRegionPicker && RegionPicker.SelectedItem is RegionChoice choice)
             SelectSlot(choice.Slot);
+    }
+
+    private void FloatingLayerPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updatingLayerPicker || _selectedSlot is not { IsFloating: true } slot ||
+            FloatingLayerPicker.SelectedItem is not System.Windows.Controls.ComboBoxItem item ||
+            !int.TryParse(item.Tag?.ToString(), out var layer))
+            return;
+
+        slot.Layer = layer;
+        DrawLayout();
+        SetStatus($"Floating window moved to Layer {layer}. Save the profile to keep the change.");
+    }
+
+    private void BringToFrontButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedSlot is not { IsFloating: true } slot)
+            return;
+
+        slot.Layer = 1;
+        DrawLayout();
+        SetStatus("Floating window brought to the front. Save the profile to keep the change.");
     }
 
     private void UpdateSelectionPanel(bool refreshAppPicker = true)
@@ -1251,6 +1527,8 @@ public partial class MainWindow : Window
             RegionPicker.ItemsSource = null;
             _updatingRegionPicker = false;
             SelectedAppPicker.ItemsSource = null;
+            FloatingLayerPanel.Visibility = Visibility.Collapsed;
+            BringToFrontButton.IsEnabled = false;
             FloatingInstructionsText.Visibility = Visibility.Collapsed;
             SetBoundsInputs(false, null);
             return;
@@ -1271,6 +1549,11 @@ public partial class MainWindow : Window
         RegionPicker.ItemsSource = regionChoices;
         RegionPicker.SelectedItem = regionChoices.FirstOrDefault(choice => ReferenceEquals(choice.Slot, slot));
         _updatingRegionPicker = false;
+        _updatingLayerPicker = true;
+        FloatingLayerPicker.SelectedIndex = isFloating ? Math.Clamp(slot.Layer, 1, 4) - 1 : -1;
+        _updatingLayerPicker = false;
+        FloatingLayerPanel.Visibility = isFloating ? Visibility.Visible : Visibility.Collapsed;
+        BringToFrontButton.IsEnabled = isFloating;
         FloatingInstructionsText.Visibility = isFloating ? Visibility.Visible : Visibility.Collapsed;
         WindowDetailsText.Text = isFloating
             ? "Position and size are percentages of the display work area."
@@ -1418,7 +1701,7 @@ public partial class MainWindow : Window
         return $"Left {bounds.Left:P0} · Top {bounds.Top:P0} · {bounds.Width:P0} × {bounds.Height:P0}";
     }
 
-    private static NormalizedRect GetTiledBounds(int index, int count, string side)
+    private static NormalizedRect GetTiledBounds(int index, int count, string side, string fourSplitPreset)
     {
         if (count <= 1)
             return new NormalizedRect(0, 0, 1, 1);
@@ -1431,6 +1714,7 @@ public partial class MainWindow : Window
         {
             return side switch
             {
+                "Columns" => new NormalizedRect(index / 3d, 0, 1d / 3, 1),
                 "Left" => index switch
                 {
                     0 => new NormalizedRect(0, 0, 0.5, 0.5),
@@ -1453,6 +1737,41 @@ public partial class MainWindow : Window
                 {
                     0 => new NormalizedRect(0, 0, 0.5, 1),
                     1 => new NormalizedRect(0.5, 0, 0.5, 0.5),
+                    _ => new NormalizedRect(0.5, 0.5, 0.5, 0.5)
+                }
+            };
+        }
+
+        if (count == 4)
+        {
+            return fourSplitPreset switch
+            {
+                "CenterStack" => index switch
+                {
+                    0 => new NormalizedRect(0, 0, 1d / 3, 1),
+                    1 => new NormalizedRect(1d / 3, 0, 1d / 3, 0.5),
+                    2 => new NormalizedRect(1d / 3, 0.5, 1d / 3, 0.5),
+                    _ => new NormalizedRect(2d / 3, 0, 1d / 3, 1)
+                },
+                "LeftStack" => index switch
+                {
+                    0 => new NormalizedRect(0, 0, 1d / 3, 0.5),
+                    1 => new NormalizedRect(0, 0.5, 1d / 3, 0.5),
+                    2 => new NormalizedRect(1d / 3, 0, 1d / 3, 1),
+                    _ => new NormalizedRect(2d / 3, 0, 1d / 3, 1)
+                },
+                "RightStack" => index switch
+                {
+                    0 => new NormalizedRect(0, 0, 1d / 3, 1),
+                    1 => new NormalizedRect(1d / 3, 0, 1d / 3, 1),
+                    2 => new NormalizedRect(2d / 3, 0, 1d / 3, 0.5),
+                    _ => new NormalizedRect(2d / 3, 0.5, 1d / 3, 0.5)
+                },
+                _ => index switch
+                {
+                    0 => new NormalizedRect(0, 0, 0.5, 0.5),
+                    1 => new NormalizedRect(0.5, 0, 0.5, 0.5),
+                    2 => new NormalizedRect(0, 0.5, 0.5, 0.5),
                     _ => new NormalizedRect(0.5, 0.5, 0.5, 0.5)
                 }
             };
@@ -1522,7 +1841,7 @@ public partial class MainWindow : Window
         var tiles = profile.Windows.Where(window => !window.IsFloating).ToList();
         for (var index = 0; index < tiles.Count; index++)
         {
-            var bounds = GetTiledBounds(index, tiles.Count, profile.ThreeSplitSide);
+            var bounds = GetTiledBounds(index, tiles.Count, profile.ThreeSplitSide, profile.FourSplitPreset);
             tiles[index].Left = bounds.Left;
             tiles[index].Top = bounds.Top;
             tiles[index].Width = bounds.Width;
@@ -1564,6 +1883,14 @@ public partial class MainWindow : Window
         UpdateStatusBar();
     }
 
+    private enum ResizeCorner
+    {
+        TopLeft,
+        TopRight,
+        BottomLeft,
+        BottomRight
+    }
+
     private sealed record RegionChoice(WindowSlot Slot, string Label)
     {
         public override string ToString() => Label;
@@ -1584,6 +1911,7 @@ public sealed class LayoutProfile
 {
     public string Name { get; set; } = "New profile";
     public string ThreeSplitSide { get; set; } = "Right";
+    public string FourSplitPreset { get; set; } = "Grid";
     public string? DisplayDeviceName { get; set; }
     public ObservableCollection<WindowSlot> Windows { get; set; } = [];
 }
@@ -1597,6 +1925,7 @@ public sealed class WindowSlot
     public string ProcessName { get; set; } = "";
     public string WindowTitle { get; set; } = "";
     public bool IsFloating { get; set; }
+    public int Layer { get; set; } = 1;
     public double Left { get; set; }
     public double Top { get; set; }
     public double Width { get; set; } = 1;
@@ -1611,6 +1940,7 @@ public sealed class WindowSlot
         ProcessName = ProcessName,
         WindowTitle = WindowTitle,
         IsFloating = IsFloating,
+        Layer = Layer,
         Left = Left,
         Top = Top,
         Width = Width,

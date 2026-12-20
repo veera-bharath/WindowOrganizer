@@ -101,6 +101,7 @@
             <Setter Property="Padding" Value="7,4"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ComboBox">
@@ -109,6 +110,13 @@
                                           IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
                                           Background="Transparent" BorderThickness="0"
                                           HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <ContentPresenter Content="{TemplateBinding Content}"
+                                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
                                 <Border x:Name="ComboBorder" Background="{TemplateBinding Background}"
                                         BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
                                         CornerRadius="4" Padding="{TemplateBinding Padding}">
@@ -125,6 +133,7 @@
                                                  BorderThickness="0" Padding="0,0,22,0"
                                                  MinHeight="0" Margin="0" VerticalAlignment="Center"
                                                  VerticalContentAlignment="Center"
+                                                 FocusVisualStyle="{x:Null}"
                                                  IsReadOnly="{TemplateBinding IsReadOnly}"/>
                                         <Path Data="M 0 0 L 4 4 L 8 0 Z" Width="8" Height="4"
                                               Fill="{DynamicResource SecondaryTextBrush}"
@@ -138,7 +147,8 @@
                                         BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
                                         CornerRadius="4" Margin="0,3,0,0" MaxHeight="320"
                                         MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
-                                    <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto"
+                                    <ScrollViewer CanContentScroll="True" IsDeferredScrollingEnabled="True"
+                                                  VerticalScrollBarVisibility="Auto"
                                                   HorizontalScrollBarVisibility="Disabled">
                                         <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
                                     </ScrollViewer>
@@ -219,23 +229,28 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style TargetType="primitives:Thumb" x:Key="MoveThumbStyle">
-            <Setter Property="Background" Value="{DynamicResource PreviewSurfaceBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+        <Style TargetType="primitives:Thumb" x:Key="FloatingTitleThumbStyle">
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="primitives:Thumb">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="2" Padding="7,4">
-                            <TextBlock Text="{TemplateBinding Tag}" Foreground="{TemplateBinding Foreground}"
-                                       FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Border Background="Transparent">
+                            <ContentPresenter Content="{TemplateBinding Tag}"/>
                         </Border>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style TargetType="primitives:Thumb" x:Key="ResizeThumbStyle" BasedOn="{StaticResource MoveThumbStyle}">
-            <Setter Property="Width" Value="64"/>
-            <Setter Property="Height" Value="26"/>
+        <Style TargetType="primitives:Thumb" x:Key="ResizeCornerThumbStyle">
+            <Setter Property="Width" Value="16"/>
+            <Setter Property="Height" Value="16"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="primitives:Thumb">
+                        <Border Background="Transparent"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style TargetType="primitives:Thumb" x:Key="TileDividerStyle">
             <Setter Property="Background" Value="Transparent"/>
@@ -452,9 +467,10 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="300"/>
                 </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Background="{DynamicResource SurfaceBrush}"
+                <Border x:Name="LayoutPreviewFrame" Grid.Column="0" Background="{DynamicResource SurfaceBrush}"
                         BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
-                        CornerRadius="4" Padding="10">
+                        CornerRadius="4" Padding="10"
+                        PreviewMouseLeftButtonDown="LayoutPreviewFrame_PreviewMouseLeftButtonDown">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -473,24 +489,107 @@
                                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" Padding="8">
                             <Viewbox x:Name="PreviewViewbox" Stretch="Uniform">
                                 <Canvas x:Name="ScreenCanvas" Background="{DynamicResource PreviewScreenBrush}"
-                                        ClipToBounds="True"/>
+                                        ClipToBounds="True" AllowDrop="True"
+                                        DragOver="ScreenCanvas_DragOver" Drop="ScreenCanvas_Drop"/>
                             </Viewbox>
                         </Border>
                         <DockPanel Grid.Row="2" Margin="1,8,0,0" LastChildFill="True">
-                            <StackPanel x:Name="ThreeLayoutPanel" Orientation="Horizontal"
+                            <StackPanel x:Name="ThreePresetPanel" Orientation="Horizontal"
                                         HorizontalAlignment="Right" VerticalAlignment="Center"
                                         Visibility="Collapsed" DockPanel.Dock="Right">
-                                <TextBlock Text="Three-window split" VerticalAlignment="Center" Margin="0,0,7,0"
-                                           Foreground="{DynamicResource SecondaryTextBrush}"/>
-                                <ComboBox x:Name="ThreeSplitPicker" Width="125"
-                                          SelectionChanged="ThreeSplitPicker_SelectionChanged">
-                                    <ComboBoxItem Content="Stack right" Tag="Right"/>
-                                    <ComboBoxItem Content="Stack left" Tag="Left"/>
-                                    <ComboBoxItem Content="Stack bottom" Tag="Bottom"/>
-                                    <ComboBoxItem Content="Stack top" Tag="Top"/>
-                                </ComboBox>
+                                <Button x:Name="ThreeRightPresetButton" Tag="Right" Width="52" Height="36"
+                                        Padding="4" Margin="2,0" Click="QuickLayoutPreset_Click"
+                                        ToolTip="Window 1 full height on the left; Windows 2 and 3 stacked on the right"
+                                        AutomationProperties.Name="Three-window layout: full-height left, stacked right">
+                                    <Canvas Width="40" Height="24">
+                                        <Rectangle Width="40" Height="24" Stroke="{DynamicResource SecondaryTextBrush}" StrokeThickness="1"/>
+                                        <Line X1="20" Y1="0" X2="20" Y2="24" Stroke="{DynamicResource SecondaryTextBrush}"/>
+                                        <Line X1="20" Y1="12" X2="40" Y2="12" Stroke="{DynamicResource SecondaryTextBrush}"/>
+                                    </Canvas>
+                                </Button>
+                                <Button x:Name="ThreeLeftPresetButton" Tag="Left" Width="52" Height="36"
+                                        Padding="4" Margin="2,0" Click="QuickLayoutPreset_Click"
+                                        ToolTip="Windows 1 and 2 stacked on the left; Window 3 full height on the right"
+                                        AutomationProperties.Name="Three-window layout: stacked left, full-height right">
+                                    <Canvas Width="40" Height="24">
+                                        <Rectangle Width="40" Height="24" Stroke="{DynamicResource SecondaryTextBrush}" StrokeThickness="1"/>
+                                        <Line X1="20" Y1="0" X2="20" Y2="24" Stroke="{DynamicResource SecondaryTextBrush}"/>
+                                        <Line X1="0" Y1="12" X2="20" Y2="12" Stroke="{DynamicResource SecondaryTextBrush}"/>
+                                    </Canvas>
+                                </Button>
+                                <Button x:Name="ThreeColumnsPresetButton" Tag="Columns" Width="52" Height="36"
+                                        Padding="4" Margin="2,0" Click="QuickLayoutPreset_Click"
+                                        ToolTip="Three equal vertical columns"
+                                        AutomationProperties.Name="Three-window layout: three equal columns">
+                                    <Canvas Width="40" Height="24">
+                                        <Rectangle Width="40" Height="24" Stroke="{DynamicResource SecondaryTextBrush}" StrokeThickness="1"/>
+                                        <Line X1="13.33" Y1="0" X2="13.33" Y2="24" Stroke="{DynamicResource SecondaryTextBrush}"/>
+                                        <Line X1="26.66" Y1="0" X2="26.66" Y2="24" Stroke="{DynamicResource SecondaryTextBrush}"/>
+                                    </Canvas>
+                                </Button>
+                                <Button x:Name="ThreeMorePresetsButton" Content="&#xE712;"
+                                        FontFamily="Segoe MDL2 Assets" Width="30" Height="36" Padding="0"
+                                        Margin="2,0" ToolTip="More three-window layouts"
+                                        Click="ThreeMorePresetsButton_Click"
+                                        AutomationProperties.Name="More three-window layouts">
+                                    <Button.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Stack across the top" Tag="Top"
+                                                      Click="LegacyThreePresetMenuItem_Click"/>
+                                            <MenuItem Header="Stack across the bottom" Tag="Bottom"
+                                                      Click="LegacyThreePresetMenuItem_Click"/>
+                                        </ContextMenu>
+                                    </Button.ContextMenu>
+                                </Button>
                             </StackPanel>
-                            <TextBlock Text="Select a region to assign an app. Drag shared edges to resize."
+                            <StackPanel x:Name="FourPresetPanel" Orientation="Horizontal"
+                                        HorizontalAlignment="Right" VerticalAlignment="Center"
+                                        Visibility="Collapsed" DockPanel.Dock="Right">
+                                <Button x:Name="FourGridPresetButton" Tag="Grid" Width="52" Height="36"
+                                        Padding="4" Margin="2,0" Click="QuickLayoutPreset_Click"
+                                        ToolTip="Four equal regions"
+                                        AutomationProperties.Name="Four-window layout: four equal regions">
+                                    <Canvas Width="40" Height="24">
+                                        <Rectangle Width="40" Height="24" Stroke="{DynamicResource SecondaryTextBrush}" StrokeThickness="1"/>
+                                        <Line X1="20" Y1="0" X2="20" Y2="24" Stroke="{DynamicResource SecondaryTextBrush}"/>
+                                        <Line X1="0" Y1="12" X2="40" Y2="12" Stroke="{DynamicResource SecondaryTextBrush}"/>
+                                    </Canvas>
+                                </Button>
+                                <Button x:Name="FourCenterPresetButton" Tag="CenterStack" Width="52" Height="36"
+                                        Padding="4" Margin="2,0" Click="QuickLayoutPreset_Click"
+                                        ToolTip="Full-height left and right regions; two stacked in the center"
+                                        AutomationProperties.Name="Four-window layout: center column stacked">
+                                    <Canvas Width="40" Height="24">
+                                        <Rectangle Width="40" Height="24" Stroke="{DynamicResource SecondaryTextBrush}" StrokeThickness="1"/>
+                                        <Line X1="13.33" Y1="0" X2="13.33" Y2="24" Stroke="{DynamicResource SecondaryTextBrush}"/>
+                                        <Line X1="26.66" Y1="0" X2="26.66" Y2="24" Stroke="{DynamicResource SecondaryTextBrush}"/>
+                                        <Line X1="13.33" Y1="12" X2="26.66" Y2="12" Stroke="{DynamicResource SecondaryTextBrush}"/>
+                                    </Canvas>
+                                </Button>
+                                <Button x:Name="FourLeftPresetButton" Tag="LeftStack" Width="52" Height="36"
+                                        Padding="4" Margin="2,0" Click="QuickLayoutPreset_Click"
+                                        ToolTip="Two stacked regions on the left; full-height center and right"
+                                        AutomationProperties.Name="Four-window layout: left column stacked">
+                                    <Canvas Width="40" Height="24">
+                                        <Rectangle Width="40" Height="24" Stroke="{DynamicResource SecondaryTextBrush}" StrokeThickness="1"/>
+                                        <Line X1="13.33" Y1="0" X2="13.33" Y2="24" Stroke="{DynamicResource SecondaryTextBrush}"/>
+                                        <Line X1="26.66" Y1="0" X2="26.66" Y2="24" Stroke="{DynamicResource SecondaryTextBrush}"/>
+                                        <Line X1="0" Y1="12" X2="13.33" Y2="12" Stroke="{DynamicResource SecondaryTextBrush}"/>
+                                    </Canvas>
+                                </Button>
+                                <Button x:Name="FourRightPresetButton" Tag="RightStack" Width="52" Height="36"
+                                        Padding="4" Margin="2,0" Click="QuickLayoutPreset_Click"
+                                        ToolTip="Full-height left and center; two stacked on the right"
+                                        AutomationProperties.Name="Four-window layout: right column stacked">
+                                    <Canvas Width="40" Height="24">
+                                        <Rectangle Width="40" Height="24" Stroke="{DynamicResource SecondaryTextBrush}" StrokeThickness="1"/>
+                                        <Line X1="13.33" Y1="0" X2="13.33" Y2="24" Stroke="{DynamicResource SecondaryTextBrush}"/>
+                                        <Line X1="26.66" Y1="0" X2="26.66" Y2="24" Stroke="{DynamicResource SecondaryTextBrush}"/>
+                                        <Line X1="26.66" Y1="12" X2="40" Y2="12" Stroke="{DynamicResource SecondaryTextBrush}"/>
+                                    </Canvas>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Text="Select a region to assign an app. Drag an app to another region to swap; drag shared edges to resize."
                                        Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
                                        VerticalAlignment="Center"/>
                         </DockPanel>
@@ -527,9 +626,44 @@
                                            FontSize="12" Margin="0,0,0,0"/>
                                 <ComboBox x:Name="SelectedAppPicker" IsEditable="True" IsTextSearchEnabled="True"
                                           TextSearch.TextPath="DisplayName" StaysOpenOnEdit="True" Height="34"
+                                          ScrollViewer.CanContentScroll="True"
+                                          ScrollViewer.IsDeferredScrollingEnabled="True"
+                                          VirtualizingPanel.IsVirtualizing="True"
+                                          VirtualizingPanel.VirtualizationMode="Recycling"
                                           HorizontalAlignment="Stretch"
                                           AutomationProperties.Name="Installed application"
-                                          SelectionChanged="SelectedAppPicker_SelectionChanged"/>
+                                          SelectionChanged="SelectedAppPicker_SelectionChanged">
+                                <ComboBox.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <VirtualizingStackPanel/>
+                                    </ItemsPanelTemplate>
+                                </ComboBox.ItemsPanel>
+                                </ComboBox>
+                                <StackPanel x:Name="FloatingLayerPanel" Visibility="Collapsed" Margin="0,10,0,10">
+                                    <TextBlock Text="Layer" FontSize="13" FontWeight="SemiBold"
+                                               Margin="0,0,0,5"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ComboBox x:Name="FloatingLayerPicker" Height="34"
+                                                  AutomationProperties.Name="Floating window layer"
+                                                  ToolTip="Layer 1 is in front; Layer 4 is behind"
+                                                  SelectionChanged="FloatingLayerPicker_SelectionChanged">
+                                            <ComboBoxItem Content="Layer 1 - Front" Tag="1"/>
+                                            <ComboBoxItem Content="Layer 2" Tag="2"/>
+                                            <ComboBoxItem Content="Layer 3" Tag="3"/>
+                                            <ComboBoxItem Content="Layer 4 - Back" Tag="4"/>
+                                        </ComboBox>
+                                        <Button x:Name="BringToFrontButton" Grid.Column="1" Margin="8,0,0,0"
+                                                Click="BringToFrontButton_Click"
+                                                AutomationProperties.Name="Bring floating window to front"
+                                                ToolTip="Bring this floating window to the front">
+                                            <TextBlock Text="Bring to front"/>
+                                        </Button>
+                                    </Grid>
+                                </StackPanel>
                                 <TextBlock x:Name="WindowDetailsText" Foreground="{DynamicResource SecondaryTextBrush}"
                                            FontSize="12" TextWrapping="Wrap" Margin="0,4,0,12"/>
                                 <TextBlock Text="Position and size" FontSize="13" FontWeight="SemiBold"
@@ -559,7 +693,7 @@
                                              LostFocus="BoundsInput_LostFocus" KeyDown="BoundsInput_KeyDown"/>
                                 </Grid>
                                 <TextBlock x:Name="FloatingInstructionsText"
-                                           Text="For tiled regions, drag a shared edge to resize. Move or resize floating windows in the preview."
+                                           Text="Move or resize floating windows in the preview. Layer 1 is frontmost."
                                            Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
                                            TextWrapping="Wrap" Margin="0,7,0,0" Visibility="Collapsed"/>
                             </StackPanel>
